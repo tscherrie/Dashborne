@@ -93,7 +93,8 @@ void extra_window_open(void) {
 }
 int extra_window_bind(const struct dashborne_host *host) {
     api=host;
-#define BIND(v,s) do {*(void **)(&(v))=api->resolve(api->ui_runtime,s);if(!(v))return -1;}while(0)
+#define BIND(v,s) do {*(void **)(&(v))=api->resolve(api->ui_runtime,s); \
+    if(!(v))return extra_reject(api,"extra-menu: missing window binding " #v);}while(0)
     BIND(ctor,"_ZN8ActivityC1Ev");BIND(dtor,"_ZN8ActivityD1Ev");
     BIND(base_created,"_ZN7BaseApp8onCreateEv");BIND(find,"_ZN7BaseApp15findControlByIDEi");
     BIND(text,"_ZN10ZKTextView7setTextEPKc");BIND(visible,"_ZN6ZKBase10setVisibleEb");
@@ -106,14 +107,17 @@ int extra_window_bind(const struct dashborne_host *host) {
     BIND(close_activity,"_ZN13EasyUIContext13closeActivityEPKc");
 #undef BIND
     void **original=api->resolve(api->ui_runtime,"_ZTV8Activity");
-    if(!original || original[6]!=(void *)base_created ||
-       (__PTRDIFF_TYPE__)original[12]!=-(__PTRDIFF_TYPE__)sizeof(void *))return -1;
+    if(!original)return extra_reject(api,"extra-menu: missing window activity table");
+    if(original[6]!=(void *)base_created || (__PTRDIFF_TYPE__)original[12]!=-(__PTRDIFF_TYPE__)sizeof(void *))
+        return extra_reject(api,"extra-menu: window activity layout mismatch");
     for(unsigned int i=0;i<17;++i)table[i]=original[i];
     table[2]=(void *)destroy_only;table[3]=(void *)destroy;table[4]=(void *)click;
     table[5]=(void *)layout;table[6]=(void *)created;table[7]=(void *)timer;
     table[9]=(void *)resumed;table[10]=(void *)noop;table[11]=(void *)hardware_back;
     table[14]=(void *)destroy_only_secondary;table[15]=(void *)destroy_secondary;table[16]=(void *)timer_secondary;
-    return api->register_activity(api,ACTIVITY,create);
+    int result=api->register_activity(api,ACTIVITY,create);
+    if(result && api->log)api->log(api,"extra-menu: window registration failed");
+    return result;
 }
 int extra_window_cleanup(void) {
     if(live || pending)return -1;

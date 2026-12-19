@@ -1,22 +1,40 @@
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
+#define open test_open
+#define read test_read
+#define close test_close
 #define mprotect test_mprotect
 #define fopen test_fopen
 #define fgets test_fgets
 #define fclose test_fclose
 #include "../menu.c"
+#undef open
+#undef read
+#undef close
 #undef mprotect
 #undef fopen
 #undef fgets
 #undef fclose
-void *test_fopen(const char *p,const char *m){return fopen(p,m);}
+void *test_fopen(const char *p,const char *m){(void)p;(void)m;return 0;}
 char *test_fgets(char *b,int n,void *f){return fgets(b,n,f);}
 int test_fclose(void *f){return fclose(f);}
 static unsigned char activity[128];
 static int window,button,shown,registered,resets,removed,opens,clicks,touches,timer_calls,missing,protect_fail;
 static void *expected_self;
-unsigned long crc32(unsigned long c,const unsigned char *p,unsigned int n){(void)p;(void)n;return c;}
+static int readable;
+static unsigned int remaining;
+int test_open(const char *path,int flags,...) {
+    assert(!strcmp(path,"/lib/libeasyui.so") && !flags);
+    remaining=826052;return readable?1:-1;
+}
+int test_read(int fd,void *p,unsigned int n) {
+    assert(fd==1);
+    if(n>remaining)n=remaining;
+    memset(p,0,n);remaining-=n;return (int)n;
+}
+int test_close(int fd){assert(fd==1);return 0;}
+unsigned long crc32(unsigned long c,const unsigned char *p,unsigned int n){(void)c;(void)p;(void)n;return 0xece0feecu;}
 int test_mprotect(void *p,usize n,int flags){(void)p;(void)n;(void)flags;return protect_fail?-1:0;}
 int extra_window_bind(const struct dashborne_host *h){(void)h;return 0;}
 int extra_window_cleanup(void){return 0;}
@@ -42,6 +60,35 @@ static int parse(void *r,const char *first,const char *last,void *j,int comments
 }
 static void children(void *root,const void *j){assert(root==&window && j);missing=0;}
 static void bind_click(void *control,void *target){assert(control==&button && target==activity);++bound;}
+static const char *reason,*missing_binding;
+static _Alignas(4096) void *dashboard[64];
+static void record(const struct dashborne_host *api,const char *message) {
+    assert(api==host && !reason);reason=message;
+}
+static void *resolve(void *handle,const char *symbol) {
+    (void)handle;
+    if(missing_binding && !strcmp(symbol,missing_binding))return 0;
+    if(!strcmp(symbol,"_ZTV16dash1actActivity"))return dashboard;
+    return (void *)stock_click;
+}
+static unsigned int total(const struct dashborne_host *h){(void)h;return 0;}
+static int entry(const struct dashborne_host *h,unsigned int n,struct dashborne_extra_entry *out) {
+    (void)h;(void)n;(void)out;return -1;
+}
+static int launch(const struct dashborne_host *h,unsigned int n){(void)h;(void)n;return -1;}
+static int register_window(const struct dashborne_host *h,const char *name,void *(*factory)(void)) {
+    (void)h;(void)name;(void)factory;return -1;
+}
+static void reject_at(const char *missing_symbol,const char *expected) {
+    struct dashborne_host api={.abi_version=DASHBORNE_EXTENSION_ABI,.struct_size=sizeof(api),
+        .log=record,.resolve=resolve,.extra_count=total,.extra_entry=entry,.open_extra=launch,
+        .register_activity=register_window};
+    void *before[64];memcpy(before,dashboard,sizeof(before));
+    reason=0;missing_binding=missing_symbol;
+    assert(core_extra_start(&api)==-1 && reason && !strcmp(reason,expected));
+    assert(!installed && !core_extra_stop() && !host && !table && !page);
+    assert(!memcmp(before,dashboard,sizeof(before)));
+}
 int main(void) {
     find_control=find;is_visible=shown_now;visible=show;id_of=identify;
     original_click=stock_click;original_touch=original_touch_secondary=stock_touch;
@@ -74,5 +121,15 @@ int main(void) {
     native[52]=(void *)touched_secondary;protect_fail=1;assert(core_extra_stop()==-1 && installed);
     protect_fail=0;assert(!core_extra_stop() && !installed && !host);
     for(int i=0;i<6;++i)assert(native[indices[i]]==(void *)stock_touch);
+    reject_at(0,"extra-menu: UI runtime fingerprint check failed");
+    readable=1;
+    reject_at("_ZN4Json5ValueC1ENS_9ValueTypeE","extra-menu: missing UI binding json_ctor");
+    reject_at("_ZN16dash1actActivity7onClickEP6ZKBase","extra-menu: missing callback click");
+    reject_at(0,"extra-menu: callback mismatch click");
+    for(int i=0;i<6;++i)dashboard[indices[i]]=(void *)stock_click;
+    dashboard[52]=(void *)stock_touch;
+    reject_at(0,"extra-menu: callback mismatch secondary touch");
+    dashboard[52]=(void *)stock_click;
+    reject_at(0,"extra-menu: cannot read page mappings");
     puts("Extra entry: touch delegation, timeout/rearming, secondary callbacks, missing controls and cleanup passed");
 }

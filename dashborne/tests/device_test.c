@@ -6,6 +6,8 @@
 #define dlsym fake_dlsym
 #include "../device.c"
 static unsigned int metadata_reads;
+static char report[256];
+static void capture(const char *message){snprintf(report,sizeof(report),"%s",message);}
 static int changed, invalid_data, unreadable;
 void *fake_dlsym(void *handle,const char *name) {(void)handle;(void)name;return (void *)100;}
 __PTRDIFF_TYPE__ fake_pread64(int fd,void *out,usize n,long long offset) {
@@ -39,6 +41,15 @@ int main(int argc,char **argv) {
     metadata_reads=0;changed=1;component_string(1,"version",out);assert(!*out);
     changed=0;invalid_data=1;component_string(1,"version",out);assert(!*out);
     invalid_data=0;unreadable=1;component_string(1,"version",out);assert(!*out);
+    assert(!strcmp(version_token("v6.11.4-r1"),"v6.11.4-r1"));
+    assert(!strcmp(version_token("v1\nnot a version"),"unavailable"));
+    device_log_compatibility(capture);
+    assert(!device_count() && strstr(report,"compat: dashboard="));
+    assert(!strstr(report,"Test DASH") && !strstr(report,"11223344"));
+    if(!strcmp(argv[1],"populated")) {
+        assert(strstr(report,"Unrecognized build (24 bytes crc32="));
+        assert(strstr(report,"system=test-2.3 ui=unavailable"));
+    } else if(!strcmp(argv[1],"empty"))assert(strstr(report,"dashboard=unavailable (incomplete)"));
     device_refresh();assert(device_count()>20 && !device_row(device_count()));
     if(!strcmp(argv[1],"empty")) {
         assert(!strcmp(value("System firmware"),"Unavailable"));

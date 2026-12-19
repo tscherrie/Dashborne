@@ -507,12 +507,21 @@ static int disable_failed(const char *id,int native_only) {
     }
     return 0;
 }
-static void warn_boot(void *self,int restart) {
+static void boot_notice(void *self,int restart,const char *message) {
     phase=2;restart_pending=restart;
     visible(self,SPLASH_ID,0);visible(self,CONFIG_ID,1);
-    label(self,NOTICE_ID,"Some extensions failed to load. Continuing without them...");
+    label(self,NOTICE_ID,message);
     void *notice=find_control(self,NOTICE_ID);if(notice)set_color(notice,0xffbc67);
     register_timer(self,CONTINUE_TIMER,2000);
+}
+static void warn_boot(void *self,int restart) {
+    boot_notice(self,restart,"Some extensions failed to load. Continuing without them...");
+}
+static int extra_failed(const char *id) {
+    const char *name="extra-menu";
+    if(!id)return 0;
+    while(*id && *id==*name){id++;name++;}
+    return !*id && !*name;
 }
 static int prepare_stock_restart(void) {
     int fd=open(STOCK_ONCE,1|0100|01000,0600);
@@ -588,7 +597,12 @@ static void launch(void *self) {
         }
         if(!disabled || attempt>=MAX_PATCHES) {
             state_restore();stock_only=1;
-            log_line("core: unavailable; continuing with stock dashboard\n");break;
+            log_line("core: unavailable; continuing with stock dashboard\n");
+            device_log_compatibility(log_line);
+            boot_notice(self,0,extra_failed(extensions_failed_id()) ?
+                "Extra menu unavailable. Opening stock dashboard. See loader.log." :
+                "Core unavailable. Opening stock dashboard. See loader.log.");
+            return;
         }
     }
     if(warned){warn_boot(self,0);return;}
@@ -876,6 +890,7 @@ static int bind_runtime(void) {
 
 EXPORT void onEasyUIInit(void *ctx) {
     log_line("startup\n");
+    log_line("compat: Extra menu diagnostic 1 / Dashborne " DASHBORNE_VERSION "\n");
     extension_recovery_ok = extensions_recover(log_line);
     char requested[BROWSER_PATH];
     int request=browser_take_request(requested);

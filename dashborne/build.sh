@@ -18,6 +18,10 @@ done
 "$linker" -shared -soname /res/lib/libzkgui.so build/stub.o -o build/app-stub.so
 "$linker" -shared -soname /lib/libz.so.1 build/stub.o -o build/zlib-stub.so
 "$linker" -shared -z noexecstack -soname libdashborne.so --no-as-needed build/app-stub.so build/zlib-stub.so build/loader.o build/state.o build/patch.o build/engine.o build/debug.o build/debug_force.o build/watchdog.o build/lan.o build/browser.o build/device.o build/config.o build/wifi_editor.o build/update.o $core_objects -o build/card/Dashborne/lib/libdashborne.so
+if [ "${1:-}" = "--loader-only" ]; then
+    echo "Built build/card/Dashborne/lib/libdashborne.so only. No card package was generated."
+    exit 0
+fi
 mkdir -p build/card/Dashborne/bin
 for source in watchdog_main watchdog_linux; do
     "$clang" --target=armv7-linux-gnueabihf -march=armv7-a -mfloat-abi=hard -marm -ffreestanding -fno-stack-protector -fno-builtin -Os -Wall -Wextra -Werror -c "$source.c" -o "build/$source.o"

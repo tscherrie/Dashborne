@@ -19,6 +19,28 @@ Its layout and icons live in `Dashborne/assets/extra-menu` on the card.
 Only enabled plugins register entries; an empty menu explains how to add them.
 Screen Mirroring opens from Extra.
 
+## Diagnosing a fallback to the stock dashboard
+
+This branch adds diagnostics to Dashborne 0.1.3. The Extra menu starts before
+any optional extension, so it can fail even with zero selections. All existing
+compatibility checks and rollback behavior remain enabled.
+
+For a bench test, let the dashboard finish booting, power off, and read the last
+session in `Dashborne/loader.log` on the card. No developer connection is needed.
+Look for `compat: Extra menu diagnostic 1` after the last `startup`, then the
+first `extension: extra-menu:` line. The loader reports which check failed and
+returns to the stock UI. On a core failure the `compat: dashboard=` line reports
+the recognized dashboard build, the complete app file's size and CRC32 when
+available, and the system and UI software versions. It excludes device IDs and
+network credentials. Check the stock Settings screen for an unrecognized build.
+The loader log alone cannot explain a stock UI warning.
+
+Run `sh dashborne/build.sh --loader-only` from the repository root with the
+ARM toolchain variables below to compile the diagnostic library. This option
+only builds `dashborne/build/card/Dashborne/lib/libdashborne.so`. Use the full
+build for a fresh card. A successful build does not establish support for a
+new stock OS.
+
 ## Add an entry
 
 During your extension's `activate`, after preparing its window:

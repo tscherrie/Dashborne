@@ -25,7 +25,24 @@ static void text_fake(void *p,const char *t) {assert(t);strcpy(labels[(int *)p-i
 static void mark_fake(void *p,int n) {(void)p;(void)n;}
 static void bind_fake(void *p,void *adapter) {(void)p;(void)adapter;}
 static void refresh_fake(void *p) {(void)p;++refreshes;}
-static void logger(const struct dashborne_host *h,const char *t) {(void)h;assert(t);}
+static const char *reason;
+static void logger(const struct dashborne_host *h,const char *t) {(void)h;assert(t && !reason);reason=t;}
+static void *activity_layout[17];
+static int missing_window_binding;
+static void *window_resolve(void *h,const char *symbol) {
+    (void)h;
+    if(missing_window_binding)return 0;
+    if(!strcmp(symbol,"_ZTV8Activity"))return activity_layout;
+    return (void *)noop;
+}
+static int reject_registration(const struct dashborne_host *h,const char *name,void *(*factory)(void)) {
+    assert(h==api && !strcmp(name,ACTIVITY) && factory==create);return -3;
+}
+static void check_window_failure(struct dashborne_host *h,int status,const char *expected) {
+    reason=0;
+    assert(extra_window_bind(h)==status && reason && !strcmp(reason,expected));
+    assert(!extra_window_cleanup() && !api);
+}
 int main(void) {
     struct dashborne_host host={.log=logger,.extra_count=menu_count,.extra_entry=menu_entry,.open_extra=menu_open};
     api=&host;context=get_context;open_activity=open_fake;close_activity=close_fake;
@@ -45,5 +62,14 @@ int main(void) {
     button=BACK;click(s,&button);click(s,&button);assert(closes==1 && closing);
     button=OPEN;click(s,&button);assert(launches==2);
     destroy(s);assert(!live && !pending && refreshes>0);
-    assert(!extra_window_cleanup());return 0;
+    assert(!extra_window_cleanup());
+    host.resolve=window_resolve;host.register_activity=reject_registration;
+    missing_window_binding=1;
+    check_window_failure(&host,-1,"extra-menu: missing window binding ctor");
+    missing_window_binding=0;
+    check_window_failure(&host,-1,"extra-menu: window activity layout mismatch");
+    activity_layout[6]=(void *)noop;
+    activity_layout[12]=(void *)(-(__PTRDIFF_TYPE__)sizeof(void *));
+    check_window_failure(&host,-3,"extra-menu: window registration failed");
+    return 0;
 }

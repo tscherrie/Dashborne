@@ -102,6 +102,8 @@ int extensions_start(const char *const *ids, unsigned int count, void *s, void *
 const char *extensions_activity(const char *name) { return name; }
 int extensions_stop(void) { return 1; }
 static int device_reads;
+static int compatibility_logs;
+void device_log_compatibility(void (*logger)(const char *)){assert(logger);++compatibility_logs;}
 void device_bind(void *s,void *r) {assert(s==(void *)1 && r==(void *)2);}
 void device_refresh(void) {++device_reads;}
 unsigned int device_count(void) {return 1;}
@@ -534,7 +536,9 @@ int main(int argc, char **argv) {
             if(is("save-failure"))assert(phase==1 && !opened);
             else if(is("core-failure") || is("rejected-extension") || is("patch-failure") || is("extension-failure") || is("extension-cleanup-failure")) {
                 assert(phase==2 && !opened);
-                assert(strstr(((struct mock_control *)find(p,NOTICE_ID))->text,"Some extensions failed"));
+                assert(strstr(((struct mock_control *)find(p,NOTICE_ID))->text,
+                              is("core-failure") ? "Extra menu unavailable" : "Some extensions failed"));
+                assert(compatibility_logs==is("core-failure"));
                 if(is("patch-failure"))assert(!settings.patches[0].enabled && applied==2);
                 else if(!is("core-failure") && !is("rejected-extension"))assert(!settings.patches[1].enabled);
                 if(is("core-failure"))assert(stock_only && restored==1 && extension_calls==1);

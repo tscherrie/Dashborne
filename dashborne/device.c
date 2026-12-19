@@ -21,6 +21,7 @@ static int (*property)(const char *, char *, const char *);
 static void *(*security_instance)(void);
 static int (*security_id)(void *, unsigned char *);
 static const char *app_version;
+static char app_build[48];
 static char scratch[8192];
 static unsigned int length(const char *s) { unsigned int n=0;while(s[n])++n;return n; }
 static int equal(const char *a,const char *b) { while(*a && *a==*b){++a;++b;}return *a==*b; }
@@ -57,9 +58,12 @@ static void field(const char *text,const char *key,char delimiter,char *out,usiz
         p=*end ? end+1 : end;
     }
 }
+static void read_property(const char *key,char value[192]) {
+    value[0]=0;if(property)property(key,value,"");value[191]=0;
+    if(!*value) {file("/etc/build.prop",scratch,sizeof(scratch));field(scratch,key,'=',value,192);}
+}
 static void prop_row(const char *name,const char *key) {
-    char value[192]={0};if(property)property(key,value,"");value[sizeof(value)-1]=0;
-    if(!*value) {file("/etc/build.prop",scratch,sizeof(scratch));field(scratch,key,'=',value,sizeof(value));}
+    char value[192]={0};read_property(key,value);
     add(name,value);
 }
 /* Only a named top-level quoted scalar is accepted from the app settings. */
@@ -97,10 +101,34 @@ static void identify_app(void) {
     while((n=read(fd,scratch,sizeof(scratch)))>0) {size+=(unsigned int)n;crc=crc32(crc,(unsigned char *)scratch,(unsigned int)n);if(size>32u*1024u*1024u)break;}
     close(fd);
     app_version="Unrecognized build";
+    if(n==0 && size)
+        snprintf(app_build,sizeof(app_build),"%u bytes crc32=%08lx",size,crc);
     if(n==0 && size==3464120u) {
         if(crc==0x9de99542ul)app_version="6.11.2";
         else if(crc==0xed0e1aa4ul)app_version="6.11.4";
     }
+}
+/* Avoid a full device inventory. Only report software versions and a complete
+   dashboard file fingerprint. Never collect serial numbers or network settings. */
+static const char *version_token(const char *value) {
+    if(!*value)return "unavailable";
+    for(unsigned i=0;value[i];++i) {
+        char c=value[i];
+        if(i>=48 || !((c>='0' && c<='9') || (c>='A' && c<='Z') ||
+           (c>='a' && c<='z') || c=='.' || c=='-' || c=='_' || c=='+'))return "unavailable";
+    }
+    return value;
+}
+void device_log_compatibility(void (*logger)(const char *)) {
+    if(!logger)return;
+    identify_app();
+    char system[192]={0},ui[192]={0},message[256];
+    read_property("ro.system.version",system);
+    read_property("ro.easyui.version",ui);
+    snprintf(message,sizeof(message),"compat: dashboard=%s (%s) system=%s ui=%s\n",
+             app_version ? app_version : "unavailable",*app_build ? app_build : "incomplete",
+             version_token(system),version_token(ui));
+    logger(message);
 }
 void device_bind(void *stock,void *runtime) {
     app=stock;

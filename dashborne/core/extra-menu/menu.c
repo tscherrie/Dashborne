@@ -97,8 +97,8 @@ static int fingerprint(const char *path,unsigned int size,unsigned int expected)
 }
 static int map(void) {
     uintptr address=(uintptr)table&~(uintptr)4095;
-    if((uintptr)(table+53)>address+4096)return -1;
-    void *f=fopen("/proc/self/maps","r");if(!f)return -1;
+    if((uintptr)(table+53)>address+4096)return extra_reject(host,"extra-menu: callback table crosses page boundary");
+    void *f=fopen("/proc/self/maps","r");if(!f)return extra_reject(host,"extra-menu: cannot read page mappings");
     char line[512],perms[8];unsigned long start,end;int found=0;
     while(fgets(line,sizeof(line),f))
         if(sscanf(line,"%lx-%lx %4s",&start,&end,perms)==3 && address>=start && address+4096<=end) {
@@ -107,14 +107,18 @@ static int map(void) {
             }
             break;
         }
-    fclose(f);return found?0:-1;
+    fclose(f);return found?0:extra_reject(host,"extra-menu: no matching readable private page");
 }
 int core_extra_start(const struct dashborne_host *api) {
-    if(!api || api->abi_version!=DASHBORNE_EXTENSION_ABI || api->struct_size<sizeof(*api) || host)return -1;
+    if(!api || api->abi_version!=DASHBORNE_EXTENSION_ABI || api->struct_size<sizeof(*api))return -1;
+    if(host)return extra_reject(api,"extra-menu: already active");
     host=api;
-    if(!api->extra_count || !api->extra_entry || !api->open_extra || !api->register_activity ||
-       !fingerprint("/lib/libeasyui.so",826052u,0xece0feecu))return -1;
-#define UI(v,s) do {*(void **)(&(v))=api->resolve(api->ui_runtime,s);if(!(v))return -1;}while(0)
+    if(!api->extra_count || !api->extra_entry || !api->open_extra || !api->register_activity)
+        return extra_reject(api,"extra-menu: missing host service");
+    if(!fingerprint("/lib/libeasyui.so",826052u,0xece0feecu))
+        return extra_reject(api,"extra-menu: UI runtime fingerprint check failed");
+#define UI(v,s) do {*(void **)(&(v))=api->resolve(api->ui_runtime,s); \
+    if(!(v))return extra_reject(api,"extra-menu: missing UI binding " #v);}while(0)
     UI(json_ctor,"_ZN4Json5ValueC1ENS_9ValueTypeE");UI(json_dtor,"_ZN4Json5ValueD1Ev");
     UI(reader_ctor,"_ZN4Json6ReaderC1Ev");UI(reader_dtor,"_ZN4Json6ReaderD2Ev");
     UI(json_parse,"_ZN4Json6Reader5parseEPKcS2_RNS_5ValueEb");
@@ -127,14 +131,21 @@ int core_extra_start(const struct dashborne_host *api) {
     UI(reset_timer,"_ZN7BaseApp10resetTimerEii");UI(unregister_timer,"_ZN7BaseApp15unregisterTimerEi");
 #undef UI
     table=api->resolve(api->official_library,"_ZTV16dash1actActivity");
-    if(!table)return -1;
-    const char *symbols[]={"_ZN16dash1actActivity7onClickEP6ZKBase",
-        "_ZN16dash1actActivity7onTimerEi","_ZN16dash1actActivity12onTouchEventERK11MotionEvent",
-        "_ZThn4_N16dash1actActivity7onTimerEi","_ZThn40_N16dash1actActivity12onTouchEventERK11MotionEvent",
-        "_ZN16dash1actActivity8onCreateEv"};
+    if(!table)return extra_reject(api,"extra-menu: missing dashboard callback table");
+#define SLOT(name,symbol) {symbol,"extra-menu: missing callback " name,"extra-menu: callback mismatch " name}
+    static const struct {const char *symbol,*missing,*mismatch;} slots[]={
+        SLOT("click","_ZN16dash1actActivity7onClickEP6ZKBase"),
+        SLOT("timer","_ZN16dash1actActivity7onTimerEi"),
+        SLOT("touch","_ZN16dash1actActivity12onTouchEventERK11MotionEvent"),
+        SLOT("secondary timer","_ZThn4_N16dash1actActivity7onTimerEi"),
+        SLOT("secondary touch","_ZThn40_N16dash1actActivity12onTouchEventERK11MotionEvent"),
+        SLOT("create","_ZN16dash1actActivity8onCreateEv")};
+#undef SLOT
     for(int i=0;i<6;++i) {
-        void *stock=api->resolve(api->official_library,symbols[i]);
-        if(!stock || (table[indices[i]]!=stock && (!api->owns_callback || !api->owns_callback(api,table[indices[i]]))))return -1;
+        void *stock=api->resolve(api->official_library,slots[i].symbol);
+        if(!stock)return extra_reject(api,slots[i].missing);
+        if(table[indices[i]]!=stock && (!api->owns_callback || !api->owns_callback(api,table[indices[i]])))
+            return extra_reject(api,slots[i].mismatch);
         saved[i]=table[indices[i]];
     }
     *(void **)(&original_create)=saved[5];
@@ -142,11 +153,11 @@ int core_extra_start(const struct dashborne_host *api) {
     *(void **)(&original_touch)=saved[2];*(void **)(&original_timer_secondary)=saved[3];
     *(void **)(&original_touch_secondary)=saved[4];
     if(map() || extra_window_bind(api))return -1;
-    if(mprotect(page,4096,protection|2))return -1;
+    if(mprotect(page,4096,protection|2))return extra_reject(api,"extra-menu: page permission change failed");
     void *callbacks[]={(void *)clicked,(void *)timer,(void *)touched,(void *)timer_secondary,(void *)touched_secondary,(void *)created};
     for(int i=0;i<6;++i)table[indices[i]]=callbacks[i];
     installed=1;
-    if(mprotect(page,4096,protection))return -1;
+    if(mprotect(page,4096,protection))return extra_reject(api,"extra-menu: page permission restore failed");
     api->log(api,"extra-menu: dashboard entry ready");return 0;
 }
 int core_extra_stop(void) {
