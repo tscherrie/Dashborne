@@ -14,9 +14,10 @@ local microSD build. Installing an upstream update can replace it.
    mirror an upright iPhone, and check that icons are square. Switch fit for
    landscape content. Verify Back restores normal projection.
 3. Enable [AirPlay Tile](../extensions/airplay-tile) alongside Screen Mirroring.
-   Add a 1×2 AirPlay tile in Special → Gauges. Check Start, Stop, editing,
-   page changes, adjacent gauges and returned projection. If needed, disable
-   the tile separately and continue using fullscreen AirPlay.
+   Add one 3×2 AirPlay tile in Special → Gauges. Tap Start and mirror Photos.
+   Rotate upright, sideways and upright again. Check that controls disappear
+   over video and that Stop Mirroring on the phone brings Start back.
+   Check adjacent gauges, page changes, editing and restored projection.
 4. Check Widget Example and Tesla Model in the same picker. The December
    layout is separate because the stock Knob now occupies a formerly custom
    source ID. Confirm Knob still works and custom placements survive a reboot.
@@ -25,8 +26,9 @@ local microSD build. Installing an upstream update can replace it.
 6. Development Menu opens read-only DASH diagnostics under Extra. It cannot
    unlock protected factory controls or enable persistent ADB.
 
-The DASH under test started Extra and Better Display Controls and displayed
-AirPlay video. Treat the other results as pending until tested on hardware.
+The December DASH opened Extra and Better Display Controls and showed AirPlay
+both fullscreen and in a dashboard tile. Automatic fit and the other extension
+changes still require device checks.
 Test new combinations while stationary. If startup fails, power down before
 removing the card. The last session in Dashborne/loader.log identifies the
 failing component. A stock software warning needs a separate comparison with

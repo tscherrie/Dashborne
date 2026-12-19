@@ -29,7 +29,11 @@ static void visibility(void *p,int b){((struct control *)p)->shown=b;}
 static int shown(void *p){return ((struct control *)p)->shown;}
 static int id(void *p){return ((struct control *)p)->id;}
 static void caption(void *p,const char *s){snprintf(((struct control *)p)->text,100,"%s",s);}
-static void font_size(void *p,unsigned int n){assert(p && n>=16 && n<=22);}
+static void font_size(void *p,unsigned int n){assert(p && n>=16 && n<=46);}
+static int can_touch;
+static unsigned int action_color;
+static void touch(void *p,int enabled){assert(p);can_touch=enabled;}
+static void color(void *p,unsigned int value){assert(p);action_color=value;}
 static int original_count(void *e,int t){(void)e;(void)t;return 2;}
 static void geometry(void *p,const struct rect *r){((struct control *)p)->rect=*r;}
 static void icon_geometry(void *p,const struct rect *r){((struct control *)p)->icon_rect=*r;}
@@ -156,6 +160,8 @@ static void *resolve_video(void *h,const char *s) {
     if(!strcmp(s,"_ZNK6ZKBase10isWndValidEv"))return (void *)valid;
     if(!strcmp(s,"_ZNK6ZKBase9isInvalidEv"))return (void *)button_disabled;
     if(!strcmp(s,"_ZN11ZKVideoView11setPositionERK14LayoutPosition"))return (void *)place_video;
+    if(!strcmp(s,"_ZN6ZKBase12setTouchableEb"))return (void *)touch;
+    if(!strcmp(s,"_ZN6ZKBase18setBackgroundColorEj"))return (void *)color;
     if(!strcmp(s,"_ZN11ZKVideoView6onDrawEP8ZKCanvas"))return (void *)original_draw;
     assert(!strcmp(s,"_ZTV11ZKVideoView"));return native_video_table;
 }
@@ -164,7 +170,8 @@ static void test_video(struct layout l) {
     memset(controls,0,sizeof(controls));set_alpha=opacity;
     bind_video(&h);assert(!video_table && unavailable==1);
     native_video_table[10]=(void *)original_draw;
-    for(missing_api=1;missing_api<=9;++missing_api) {
+    for(missing_api=1;missing_api<=11;++missing_api) {
+        if(missing_api==8 || missing_api==9)continue; /* Optional layout */
         api_index=0;bind_video(&h);assert(!video_table);
     }
     missing_api=0;bind_video(&h);assert(video_table && unavailable==10);
@@ -197,6 +204,32 @@ static void test_video(struct layout l) {
             const int portrait[]={r[0]+(r[2]-160)/2,65,160,350};
             assert(w->set_video_rect(w,portrait) && shown(v->video));
             assert(same_rect(absolute(v->video),(struct rect){portrait[0],65,160,350}));
+            if(size==DBW_3X2) {
+                assert(w->use_video_layout && !w->use_video_layout(w)); /* Playing */
+                assert(w->set_video_rect(w,0) && w->use_video_layout(w));
+                assert(action_color==0x135caf);
+                assert(same_rect(*relative(w->action),(struct rect){205,153,360,152}));
+                assert(w->get_video_rect(w,r));
+                assert(same_rect(absolute(w->window),(struct rect){r[0],r[1],r[2],r[3]}));
+                assert(r[2]==770 && r[3]==458);
+                const int upright[]={r[0]+280,12,210,456},wide[]={r[0],62,770,356};
+                assert(!w->set_video_rect(w,(int[]){r[0]-1,12,770,456}));
+                assert(w->set_video_rect(w,upright) && can_touch);
+                views_tick(610000);
+                assert(!shown(w->value) && !shown(w->title) && !shown(w->status) && !shown(w->action));
+                assert(!views_click(w->action) && views_click(v->video));
+                assert(w->set_video_rect(w,wide) && !shown(w->action));
+                assert(same_rect(absolute(v->video),(struct rect){r[0],62,770,356}));
+                assert(w->set_video_rect(w,0) && !views_click(v->video));
+                assert(shown(w->action) && shown(w->value) && shown(w->status) && views_click(w->action));
+                assert(w->set_video_rect(w,upright));pages[0].rect.y=1;
+                assert(!views_click(v->video) && !shown(v->video));pages[0].rect.y=0;
+                assert(w->set_video_rect(w,upright));
+            } else if(size==DBW_4X2) {
+                assert(!v->video_layout && !can_touch && action_color==2237484);
+                assert(shown(w->action) && !views_click(v->video));
+                assert(same_rect(*relative(w->action),(struct rect){906,12,108,36}));
+            }
         }
         /* Native view reuse can precede the next tick and destroy callback. */
         if(size<DBW_6X2)visibility(w->window,0);

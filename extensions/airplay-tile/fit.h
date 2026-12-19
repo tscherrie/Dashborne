@@ -1,15 +1,16 @@
 #ifndef AIRPLAY_TILE_FIT_H
 #define AIRPLAY_TILE_FIT_H
-/* Fit the complete source into an even, in-bounds plane. The receiver reports
-   transport size, not iPhone orientation. The placement fixes the aspect. */
-static int fit_tile(int width,const int area[4],int r[4]) {
+enum phone_fit { FIT_UNKNOWN, FIT_PORTRAIT, FIT_LANDSCAPE, FIT_VIDEO };
+/* Keep the complete iPhone image inside the tile. The hardware video plane
+   uses even coordinates and dimensions in both screen orientations. */
+static int fit_tile(int fit,const int area[4],int r[4]) {
     if(area[2]<8 || area[3]<8 || area[2]>1920 || area[3]>480 ||
        area[0]<0 || area[1]<0 || area[0]>1920-area[2] || area[1]>480-area[3])return 0;
     int a,b;
-    switch(width) {
-        case 250:a=1290;b=2796;break;
-        case 510:a=16;b=9;break;
-        case 770:case 1030:case 1290:case 1550:a=2796;b=1290;break;
+    switch(fit) {
+        case FIT_PORTRAIT:a=1290;b=2796;break;
+        case FIT_LANDSCAPE:a=2796;b=1290;break;
+        case FIT_VIDEO:a=16;b=9;break;
         default:return 0;
     }
     int x=(area[0]+1)&~1,y=(area[1]+1)&~1;

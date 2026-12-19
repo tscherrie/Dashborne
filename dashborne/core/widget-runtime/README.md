@@ -24,6 +24,17 @@ previews; older ABI 1 descriptors remain supported. Picker rows clear custom
 artwork before being reused for stock widgets. Previews do not start widget
 instances or their update callbacks.
 
+## Two-row video layout
+
+A provider may opt in to full-tile playback from its create callback using
+`use_video_layout(view)`. Check the view's struct size and all three video
+callbacks before use. The idle layout centers a large action between the
+value and status. A valid video rectangle hides those controls and sends
+picture taps to the provider. Closing it restores the controls. Reusing the
+view for an ordinary widget resets the action size, color and listeners.
+The host still checks the whole tile, enclosing windows, active grid and
+edit state on every update. See [AirPlay Tile](../../../extensions/airplay-tile).
+
 ## December dashboard
 
 The adapter for the 10 December 2026 dashboard selects its own picker,

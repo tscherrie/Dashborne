@@ -129,7 +129,7 @@ entries to the floating Extra menu or build custom widgets for the stock widget 
 | [Development Menu](extensions/development-menu) | Read-only DASH diagnostics in Extra. Protected Settings remain unchanged. | 6.11.2, 6.11.4 |
 | [Tesla Model](extensions/tesla-model) | 2×2 gear and motion widget with an optional artwork pack | 6.11.2, 6.11.4 |
 | [Screen Mirroring](extensions/screen-mirroring) | AirPlay with phone fit controls and experimental Miracast | 6.11.2, 6.11.4 |
-| [AirPlay Tile](extensions/airplay-tile) | Optional in-grid AirPlay using Screen Mirroring | Requires the updated widget runtime |
+| [AirPlay Tile](extensions/airplay-tile) | One 3×2 tile with centered portrait and landscape fits | Requires the updated widget runtime |
 | [Widget Example](extensions/widget-example) | Tap counter and widget template | 6.11.2, 6.11.4 |
 
 Version targets refer to the stock DASH application version.

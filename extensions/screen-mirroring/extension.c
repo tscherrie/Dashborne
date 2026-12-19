@@ -31,6 +31,9 @@ static int tile_start(const void *owner,const int *box) {
 }
 static int tile_poll(const void *owner) {return tile_tick(&tile,&session,owner);}
 static int tile_stop(const void *owner) {return tile_release(&tile,&session,owner);}
+static int tile_reposition(const void *owner,const int *box) {
+    return tile_resize(&tile,&session,owner,box);
+}
 static void fullscreen(void) {
     if(tile.owner && tile_stop(tile.owner)) {
         host->log(host,"screen-mirroring: tile still restoring projection");return;
@@ -38,7 +41,7 @@ static void fullscreen(void) {
     window_open();
 }
 DASHBORNE_EXTENSION_EXPORT const struct dashborne_airplay *dashborne_airplay_v1(void) {
-    static const struct dashborne_airplay api={1,sizeof(api),tile_start,tile_poll,tile_stop};
+    static const struct dashborne_airplay api={1,sizeof(api),tile_start,tile_poll,tile_stop,tile_reposition};
     return host && session.ops?&api:0;
 }
 static void *controller;

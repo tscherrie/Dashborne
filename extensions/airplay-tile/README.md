@@ -1,27 +1,55 @@
 # AirPlay Tile
 
-This optional widget uses the receiver in **Screen Mirroring**. Enable both
-extensions, continue booting and open the stock layout editor. Choose
-**Special → Gauges → AirPlay**. The widget reserves its own cells.
+One **3×2** tile shows an upright phone, a landscape phone or a widescreen
+video alongside the other dashboard widgets. It shares the receiver and
+hardware decoder with [Screen Mirroring](../screen-mirroring).
 
-| Placement | Fit |
+1. Enable **Screen Mirroring** and **AirPlay Tile** in Dashborne. Continue
+   booting and open the stock layout editor.
+2. Choose **Special → Gauges → AirPlay**. Leave three adjacent columns free
+   in both rows. Save the layout. Older placements keep their original cells
+   until you replace them in the editor.
+3. Tap the large **Start** button. Join the DASH hotspot on your iPhone,
+   open Control Center → Screen Mirroring and select the DASH. Choose
+   **Cancel** on the tile to leave before connecting.
+4. The controls disappear when the picture arrives. Rotate the phone in an
+   app that supports landscape. The tile follows changes in the decoded
+   picture when the display driver exposes its source dimensions. If it
+   stays in the wrong orientation, tap the picture to switch phone fits.
+5. Choose **Stop Mirroring** on the iPhone. Start returns after a short
+   disconnect delay. You can also leave the dashboard page to stop.
+
+Test while stationary. Keep the stock projection widget on another page
+to avoid competing requests. The tile does not send touches to the phone.
+A portrait-only app stays in portrait, even with the phone on its side.
+
+## Picture size
+
+The 770×458 tile uses its whole area for playback. The iPhone 15 Pro Max
+presets retain the entire picture, centered with even decoder coordinates.
+An odd starting coordinate costs up to two pixels on that axis.
+
+| Source | Example picture in the tile |
 | --- | --- |
-| 1×2 | Upright iPhone |
-| 2×2 | 16:9 video |
-| 3×2 through 6×2 | Landscape iPhone |
+| Portrait iPhone | 210×456 |
+| Landscape iPhone | 770×356 |
+| 16:9 video | 770×434 |
 
-Tap **Start**, join the DASH hotspot on the iPhone and select the DASH in
-Control Center → Screen Mirroring. Tap **Stop** to return projection to the
-stock system. One hardware decoder is shared with the fullscreen viewer.
-Leave the stock projection widget off the test page to avoid competing
-requests. There is no touch forwarding, cropping or automatic rotation.
+The receiver can report a fixed 1888×384 connection in either orientation.
+The widget checks the Allwinner display driver's read-only layer status at
+most five times per second. It matches the video layer to the tile by its
+destination rectangle, accounts for panel rotation, and uses two consistent
+source readings before resizing. A change updates the native video opening
+and the existing decoder together. The log contains dimensions and state
+changes only. No phone images are captured. Devices without suitable layer
+metadata retain the manual fit control.
 
-Playback only starts on an explicit tap. Editing, moving off the active page,
-pausing the dashboard, hiding the tile or reassigning its view stops playback.
-A second placement cannot take over an active tile. If the viewport cannot be
-validated or the receiver is unavailable, the widget leaves the other cells
-alone. Reconnect from the tile after returning to the page.
+Moving off the active page, editing, hiding the tile, losing valid bounds
+or reassigning its view stops playback. A second placement cannot take over.
+A brief link interruption allows reconnection. A sustained disconnect releases
+the receiver and restores stock projection. Manual screen-off takes priority.
 
-Test on a stationary bench. Verify all edges, the other widgets, editing,
-page swipes, screen-off and stock projection restoration. Host tests simulate
-the receiver and native controls. Hardware clipping is still unverified.
+Run `sh extensions/airplay-tile/test.sh`, `sh extensions/screen-mirroring/test.sh`
+and `sh dashborne/core/widget-runtime/test.sh`. These tests simulate the layer
+metadata and the native UI. Check rotation, page swipes, stop and resume on
+the target display before relying on automatic fitting.

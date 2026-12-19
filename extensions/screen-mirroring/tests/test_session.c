@@ -94,7 +94,22 @@ int main(void) {
     assert(!tile_begin(&tile,&s,&s,box,0) && tile.owner==&s && s.protocol==MIRROR_AIRPLAY);
     assert(tile_begin(&tile,&s,&video,box,0)==-1 && tile.owner==&s);
     assert(tile_tick(&tile,&s,&s)==DB_AIRPLAY_WAIT);
+    const int wide[]={370,62,770,356};
+    assert(tile_resize(&tile,&s,&s,wide)==-1);
     video.generation++;assert(tile_tick(&tile,&s,&s)==DB_AIRPLAY_VIDEO);
+    int starts=mirror_requests,restores=stock_requests;
+    assert(tile_resize(&tile,&s,&video,wide)==-1);
+    assert(tile_resize(&tile,&s,&s,(int[]){1,62,770,356})==-1);
+    show_fail=1;assert(tile_resize(&tile,&s,&s,wide)==-1 && tile.physical.top==222);
+    show_fail=0;assert(!tile_resize(&tile,&s,&s,wide));
+    assert(tile.physical.left==62 && tile.physical.top==370 &&
+           tile.physical.width==356 && tile.physical.height==770);
+    off=1;assert(tile_resize(&tile,&s,&s,box)==-1);off=0;
+    assert(!tile_resize(&tile,&s,&s,box));
+    assert(starts==mirror_requests && restores==stock_requests && held);
+    video.ready=0;assert(tile_tick(&tile,&s,&s)==DB_AIRPLAY_WAIT);
+    type=0;assert(tile_tick(&tile,&s,&s)==DB_AIRPLAY_DISCONNECTED);
+    video.ready=1;type=10;assert(tile_tick(&tile,&s,&s)==DB_AIRPLAY_VIDEO);
     assert(tile_release(&tile,&s,&video)==-1 && held);
     restore_fail=1;assert(tile_release(&tile,&s,&s)==-1 && tile.owner==&s);
     restore_fail=0;assert(!tile_release(&tile,&s,&s) && !tile.owner && !held && !airplay);

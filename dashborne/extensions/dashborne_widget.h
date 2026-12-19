@@ -20,6 +20,11 @@ struct dashborne_widget_view {
        the video plane and must stop it on loss of visibility or suspension. */
     int (*get_video_rect)(struct dashborne_widget_view *, int out_xywh[4]);
     int (*set_video_rect)(struct dashborne_widget_view *, const int *absolute_xywh);
+    /* Optional ABI 1 tail. Call once from create to use the entire two-row
+       tile for video. The centered action, value and status disappear while
+       playing. A tap on the picture then goes to the widget's click handler.
+       Check struct_size and this pointer before use. */
+    int (*use_video_layout)(struct dashborne_widget_view *);
 };
 struct dashborne_widget {
     unsigned int abi_version, struct_size;

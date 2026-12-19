@@ -1,7 +1,7 @@
 {
   "id": "airplay-tile",
   "title": "AirPlay Tile",
-  "description": "Requires Screen Mirroring. Add a vertical phone, video or landscape phone tile from Special > Gauges.",
+  "description": "Requires Screen Mirroring. One 3 x 2 tile for portrait and landscape in Special > Gauges.",
   "abi": 1,
   "sources": ["extension.c"]
 }

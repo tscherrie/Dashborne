@@ -16,7 +16,7 @@ struct view {
     struct dashborne_widget_view public;
     void *grid,*button,*container,*video;
     struct rect aperture;
-    int video_attempted,dimmed;
+    int video_attempted,dimmed,video_layout;
     const void *last_theme;
     const struct widget_provider *provider,*attached_provider;
     unsigned int generation,attached_generation;
@@ -47,8 +47,17 @@ static const struct rect *(*get_position)(void *);
 static struct rect (*absolute_position)(void *);
 static int (*window_valid)(void *),(*is_invalid)(void *);
 static void (*video_position)(void *,const struct rect *);
+static void (*touchable)(void *,int),(*background)(void *,unsigned int);
+static void video_controls(struct view *v,int show) {
+    if(!v->video_layout)return;
+    visible(v->public.title,show);visible(v->public.value,show);
+    visible(v->public.status,show);
+    visible(v->public.action,show && !paused && v->attached && !v->failed &&
+            v->provider && v->provider->widget->click && !v->native.bytes[0x14]);
+}
 static void hide_video(struct view *v) {
     if(v->video && is_visible(v->video))visible(v->video,0);
+    if(v->aperture.w)video_controls(v,1);
     v->aperture=(struct rect){0};
 }
 static void *pointer(const void *p){void *v;memcpy(&v,p,sizeof(v));return v;}
@@ -133,6 +142,24 @@ static int contains(struct rect outer,struct rect inner) {
 static struct rect content_rect(int w,int h) {
     return (struct rect){12,54,w-24,h-108};
 }
+static struct rect video_content(const struct view *v) {
+    int w=v->public.width,h=v->public.height;
+    return v->video_layout?(struct rect){0,0,w,h}:content_rect(w,h);
+}
+static int use_video_layout(struct dashborne_widget_view *view) {
+    struct view *v=owner(view);
+    if(!v || !touchable || !video_table || !v->attached || v->failed || v->aperture.w ||
+       !v->provider || v->attached_provider!=v->provider || v->attached_generation!=v->generation ||
+       view->height!=458 || view->width<250)return 0;
+    v->video_layout=1;
+    int w=view->width,mid=view->height/2,button_w=w<400?w-40:360;
+    set_position(view->value,&(struct rect){12,mid-164,w-24,60});
+    set_position(view->action,&(struct rect){(w-button_w)/2,mid-76,button_w,152});
+    set_position(view->status,&(struct rect){12,mid+96,w-24,60});
+    text_size(view->value,32);text_size(view->action,38);text_size(view->status,w<400?17:22);
+    if(background)background(view->action,0x135caf);
+    return 1;
+}
 static int video_area(struct view *v,struct rect *area) {
     struct dashborne_widget_view *view=&v->public;
     if(!video_table || !activity || paused || !v->attached || v->failed || !v->provider ||
@@ -161,7 +188,7 @@ static int video_area(struct view *v,struct rect *area) {
     }
     if(!contains((struct rect){0,0,1920,480},tile) ||
        !same_rect(absolute_position(view->window),tile))return 0;
-    *area=content_rect(tile.w,tile.h);
+    *area=video_content(v);
     area->x+=tile.x;area->y+=tile.y;
     return 1;
 }
@@ -182,7 +209,7 @@ static int ensure_video(struct view *v,struct rect local) {
         v->video_attempted=1;
         int id=610007+16*(int)(v-views);
         if(find(window,id))return 0;
-        /* The window owns this non-interactive child. ZKVideoView's native
+        /* The window owns this child. ZKVideoView's native
            onDraw clears only its own bounds. No playback is started here. */
         char document[256];
         int n=snprintf(document,sizeof(document),
@@ -202,7 +229,7 @@ static int set_video_rect(struct dashborne_widget_view *view,const int *xywh) {
     if(!xywh){hide_video(v);return 1;}
     struct rect requested={xywh[0],xywh[1],xywh[2],xywh[3]};
     if(!video_area(v,&area) || !contains(area,requested))goto reject;
-    struct rect local=content_rect(view->width,view->height);
+    struct rect local=video_content(v);
     local.x+=requested.x-area.x;local.y+=requested.y-area.y;
     local.w=requested.w;local.h=requested.h;
     if(!ensure_video(v,local))goto reject;
@@ -217,7 +244,13 @@ static int set_video_rect(struct dashborne_widget_view *view,const int *xywh) {
     if(!video_area(v,&current) || !same_rect(current,area) ||
        !same_rect(absolute_position(v->video),requested))goto reject;
     v->aperture=requested;
-    if(!is_visible(v->video))visible(v->video,1);
+    if(!is_visible(v->video)) {
+        if(v->video_layout) {
+            listener(v->video,activity);touchable(v->video,1);
+            video_controls(v,0);
+        }
+        visible(v->video,1);
+    }
     if(is_visible(v->video))return 1;
 reject:
     hide_video(v);return 0;
@@ -235,7 +268,8 @@ static int create_controls(struct view *v,int index,void *grid) {
     v->public=(struct dashborne_widget_view){.struct_size=sizeof(v->public),.instance=(unsigned int)index,
         .window=find(container,id),.canvas=find(container,id+2),.title=find(container,id+3),
         .value=find(container,id+4),.status=find(container,id+5),.action=find(container,id+6),
-        .get_video_rect=video_table?get_video_rect:0,.set_video_rect=video_table?set_video_rect:0};
+        .get_video_rect=video_table?get_video_rect:0,.set_video_rect=video_table?set_video_rect:0,
+        .use_video_layout=video_table && touchable?use_video_layout:0};
     v->button=find(container,id+1);v->grid=grid;v->container=container;
     if(!ok || !v->public.window || !v->button || !v->public.canvas || !v->public.title ||
        !v->public.value || !v->public.status || !v->public.action || *(void ***)v->public.canvas!=text_table+2)return -1;
@@ -246,6 +280,13 @@ static int create_controls(struct view *v,int index,void *grid) {
 }
 static void dimensions(struct view *v,const struct widget_geometry *g) {
     int w=g->width,h=g->height;v->last_theme=0;
+    if(v->video_layout) {
+        /* A pooled window can next belong to an ordinary dashboard widget. */
+        if(v->video){touchable(v->video,0);listener(v->video,0);}
+        text_size(v->public.value,46);text_size(v->public.action,18);
+        if(background)background(v->public.action,2237484);
+        v->video_layout=0;
+    }
     v->public.width=w;v->public.height=h;
     set_position(v->public.window,&(struct rect){0,0,w,h});
     set_position(v->button,&(struct rect){0,0,w,h});
@@ -334,6 +375,8 @@ static void bind_video(const struct dashborne_host *h) {
     *(void **)(&window_valid)=h->resolve(h->ui_runtime,"_ZNK6ZKBase10isWndValidEv");
     *(void **)(&is_invalid)=h->resolve(h->ui_runtime,"_ZNK6ZKBase9isInvalidEv");
     *(void **)(&video_position)=h->resolve(h->ui_runtime,"_ZN11ZKVideoView11setPositionERK14LayoutPosition");
+    *(void **)(&touchable)=h->resolve(h->ui_runtime,"_ZN6ZKBase12setTouchableEb");
+    *(void **)(&background)=h->resolve(h->ui_runtime,"_ZN6ZKBase18setBackgroundColorEj");
     void *draw=h->resolve(h->ui_runtime,"_ZN11ZKVideoView6onDrawEP8ZKCanvas");
     video_table=h->resolve(h->ui_runtime,"_ZTV11ZKVideoView");
     if(!widget_book || !active_page || !get_position || !absolute_position || !window_valid ||
@@ -432,16 +475,26 @@ void views_tick(unsigned long long now) {
             }
         }
         if(v->provider->widget->update)v->provider->widget->update(&v->public,now);
-        visible(v->public.action,!v->public.editing && v->provider->widget->click!=0);
+        visible(v->public.action,!v->public.editing && v->provider->widget->click!=0 &&
+                !(v->video_layout && v->aperture.w));
     }
 }
 void views_text(void *control,const char *value){if(text && control)text(control,value);}
 void views_invalidate(struct dashborne_widget_view *v){if(v && v->canvas)invalidate(v->canvas,0);}
 int views_click(void *control) {
+    if(!control)return 0;
     for(int i=0;i<VIEW_COUNT;++i) {
         struct view *v=&views[i];
-        if(control==v->public.action && v->attached && v->attached_generation==v->generation && v->provider && !paused && !v->native.bytes[0x14] &&
-           is_visible(v->public.window) && v->provider->widget->click){v->provider->widget->click(&v->public);return 1;}
+        int picture=v->video_layout && control==v->video;
+        if(!picture && control!=v->public.action)continue;
+        if(!v->attached || v->failed || v->attached_generation!=v->generation || !v->provider ||
+           paused || v->native.bytes[0x14] || !is_visible(v->public.window) ||
+           !is_visible(control) || !v->provider->widget->click)return 0;
+        if(picture) {
+            int r[4];
+            if(!get_video_rect(&v->public,r) || !v->aperture.w)return 0;
+        } else if(v->video_layout && v->aperture.w)return 0;
+        v->provider->widget->click(&v->public);return 1;
     }
     return 0;
 }
@@ -456,6 +509,7 @@ int views_detach(void) {
             else if(*(void ***)v->public.canvas!=text_table+2)poisoned=1;
         }
         if(v->public.action)listener(v->public.action,0);
+        if(v->video && v->video_layout)listener(v->video,0);
         if(v->public.window)visible(v->public.window,0);
         if(v->initialized) {void *allocation=pointer(v->native.bytes+52);if(allocation)cpp_delete(allocation);}
         *v=(struct view){0};
