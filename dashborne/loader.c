@@ -905,7 +905,7 @@ static int bind_runtime(void) {
 
 EXPORT void onEasyUIInit(void *ctx) {
     log_line("startup\n");
-    log_line("compat: Extra menu 2 / Dashborne " DASHBORNE_VERSION "\n");
+    log_line("compat: December extensions 3 / Dashborne " DASHBORNE_VERSION "\n");
     extension_recovery_ok = extensions_recover(log_line);
     char requested[BROWSER_PATH];
     int request=browser_take_request(requested);

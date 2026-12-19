@@ -1,5 +1,26 @@
 # Theme engine validation
 
+## December 10, 2026 resource profile
+
+Local checks on December 19 used the captured app and runtime as read-only
+files and compared the dashboard and editor layouts, image dimensions, and
+all 46 pairs of image fingerprints. The dashboard references all 23 dark
+paths and the widget editor shares nine. Each has a matching light resource.
+Five of the twelve older layout fingerprints differ on this build, so the
+December profile does not install any 6.11.4 layout deltas.
+
+The host tests check the approved paths, early rejection at each preflight
+step, and host errors on the first and last overlay. An additional local
+activation check using the captured files and a simulated overlay callback
+passed two activation and cleanup cycles. Wrong application and runtime
+fixtures were rejected. The ARMv7 shared library cross-built successfully.
+
+On-device validation should check the loader log and the 46 managed mounts,
+both theme modes, tile selection, digital clock, media artwork, and the stock
+appearance after the extension is disabled and the device restarted.
+
+## Original 6.11.4 validation
+
 Target: stock OS **6.11.4**, checked on 25 November 2026 using resources pulled
 from the connected DASH.
 

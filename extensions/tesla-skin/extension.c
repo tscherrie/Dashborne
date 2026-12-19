@@ -1,5 +1,5 @@
 #include "stock_compat.h"
-/* Stock 6.11.4 / FlyThings theme adapter. State belongs to this UI process. */
+/* 6.11.4 theme adapter and the December resource-only skin. */
 #include "dashborne_extension.h"
 #include "layout_patch.h"
 #include "theme_engine.h"
@@ -26,11 +26,58 @@ static int equal(const char *a,const char *b){while(*a&&*a==*b){a++;b++;}return 
 static unsigned int size_of(const char *s){unsigned int n=0;while(s[n])n++;return n;}
 static int starts(const char *a,const char *b){while(*b)if(*a++!=*b++)return 0;return 1;}
 static void copy(void *a,const void *b,usize n){unsigned char *x=a;const unsigned char *y=b;while(n--)*x++=*y++;}
-static unsigned int file_crc(const char *path,unsigned int *size){
- int fd=open(path,0);unsigned char b[8192];unsigned long crc=0;int n;*size=0;
+struct signature {unsigned int size,crc;};
+static int file_matches(const char *path,struct signature expected){
+ int fd=open(path,0);unsigned char b[8192];unsigned long crc=0;int n;unsigned int size=0;
  if(fd<0)return 0;
- while((n=read(fd,b,sizeof(b)))>0){*size+=(unsigned int)n;crc=crc32(crc,b,(unsigned int)n);}
- close(fd);if(n<0)*size=0;return (unsigned int)crc;
+ while((n=read(fd,b,sizeof(b)))>0){
+  if((unsigned int)n>expected.size-size){close(fd);return 0;}
+  size+=(unsigned int)n;crc=crc32(crc,b,(unsigned int)n);
+ }
+ close(fd);return n==0&&size==expected.size&&(unsigned int)crc==expected.crc;
+}
+
+/* Only skin the artwork used by the two validated December layouts. Let
+   stock choose the mode and draw every label, indicator and gauge. The host
+   journals these read-only overlays and owns cleanup on partial activation. */
+struct december_layout {const char *name;struct signature stock;};
+struct december_art {const char *name;struct signature stock,art;};
+#include "december.inc"
+#define ART_COUNT (sizeof(december_artwork)/sizeof(december_artwork[0]))
+_Static_assert(ART_COUNT<=64,"Reserve half the overlay budget for other extensions");
+static int skin_path(char *out,usize cap,const char *root,const char *name){
+ int n=snprintf(out,cap,"%s/%s",root,name);return n>0&&(usize)n<cap;
+}
+static int december_skin(const struct dashborne_host *api,
+                         int (*matches)(const char *,struct signature)){
+ char path[512],source[128],target[128];
+ if(!api->overlay_file||!api->extension_directory||!api->extension_directory[0]){
+  api->log(api,"tesla-skin: resource overlays unavailable");return -1;
+ }
+ for(usize i=0;i<sizeof(december_layouts)/sizeof(december_layouts[0]);i++){
+  const struct december_layout *page=&december_layouts[i];
+  if(!skin_path(path,sizeof(path),"/res/ui",page->name)||!matches(path,page->stock)){
+   api->log(api,"tesla-skin: December layout mismatch");api->log(api,page->name);return -1;
+  }
+ }
+ /* Check the complete set before requesting the first overlay. */
+ for(usize i=0;i<ART_COUNT;i++){
+  const struct december_art *item=&december_artwork[i];
+  if(!skin_path(target,sizeof(target),"/res/ui",item->name)||!matches(target,item->stock)||
+     !skin_path(source,sizeof(source),"assets/ui",item->name)||
+     !skin_path(path,sizeof(path),api->extension_directory,source)||!matches(path,item->art)){
+   api->log(api,"tesla-skin: December artwork mismatch");api->log(api,item->name);return -1;
+  }
+ }
+ for(usize i=0;i<ART_COUNT;i++){
+  const char *name=december_artwork[i].name;
+  if(!skin_path(target,sizeof(target),"/res/ui",name)||
+     !skin_path(source,sizeof(source),"assets/ui",name)||api->overlay_file(api,source,target)){
+   api->log(api,"tesla-skin: December resource overlay failed");api->log(api,name);return -1;
+  }
+ }
+ api->log(api,"tesla-skin: December card, digital clock and media artwork active");
+ return 0;
 }
 static unsigned char *load(const char *path,unsigned int *size){
  int fd=open(path,0);if(fd<0)return 0;
@@ -414,9 +461,13 @@ static int deactivate(void) {
 }
 static int activate(const struct dashborne_host *api) {
  if(!api||api->abi_version!=DASHBORNE_EXTENSION_ABI||api->struct_size<sizeof(*api)||!api->resolve||!api->log||host)return -1;
- host=api;unsigned int n;struct dl_info official={0},runtime={0};
- if(db_stock_version()!=6114||
- file_crc("/lib/libeasyui.so",&n)!=0xece0feecu||n!=826052u){host->log(host,"tesla-skin: unsupported app/runtime fingerprint");return -1;}
+ host=api;struct dl_info official={0},runtime={0};
+ int december=db_december_menu();
+ if((!december&&db_stock_version()!=6114)||
+    !file_matches("/lib/libeasyui.so",(struct signature){826052u,0xece0feecu})){
+  host->log(host,"tesla-skin: unsupported app/runtime fingerprint");return -1;
+ }
+ if(december)return december_skin(api,file_matches);
  void *config=host->resolve(host->official_library,"_ZN12ThemeManager9getConfigEj");
  void *font=host->resolve(host->ui_runtime,"zk_font_create");
  if(!config||!font||!dladdr(config,&official)||!dladdr(font,&runtime))return -1;

@@ -1,5 +1,19 @@
 # Development Menu
 
+## 10 December 2026 dashboard
+
+This build provides a read-only **DASH diagnostics** entry under **Extra**.
+It shows uptime, available memory, the number of Extra entries and activated
+extensions, widget registration and the last Screen Mirroring event. Refresh
+rereads the current boot log. It displays no raw log text or device identifiers.
+If the startup marker is outside the last 32 KiB, the status is unavailable.
+
+It does not unlock the protected stock Development page, change production
+settings, or enable persistent ADB. Device settings keep their normal access
+requirements.
+
+## Legacy dashboards
+
 Enable **Development Menu** in Dashborne, then continue booting. Open the stock
 Settings and scroll its left sidebar to **Development**; no password is needed.
 

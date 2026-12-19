@@ -1,7 +1,9 @@
 #include "stock_compat.h"
 #include "dashborne_extension.h"
 #include "receiver.h"
+#include "profile.h"
 #include "window.h"
+#include "tile_session.h"
 typedef __SIZE_TYPE__ usize;
 typedef __UINTPTR_TYPE__ uintptr;
 extern int open(const char *, int, ...), close(int), read(int, void *, unsigned int);
@@ -21,6 +23,24 @@ static void *restart;
 static void (*restart_legacy)(void),(*restart_current)(int);
 static struct receiver_patches patches;
 static struct mirror_session session;
+static struct tile_session tile;
+static int tile_start(const void *owner,const int *box) {
+    int rc=tile_begin(&tile,&session,owner,box,window_busy());
+    if(!rc)host->log(host,"screen-mirroring: AirPlay tile requested");
+    return rc;
+}
+static int tile_poll(const void *owner) {return tile_tick(&tile,&session,owner);}
+static int tile_stop(const void *owner) {return tile_release(&tile,&session,owner);}
+static void fullscreen(void) {
+    if(tile.owner && tile_stop(tile.owner)) {
+        host->log(host,"screen-mirroring: tile still restoring projection");return;
+    }
+    window_open();
+}
+DASHBORNE_EXTENSION_EXPORT const struct dashborne_airplay *dashborne_airplay_v1(void) {
+    static const struct dashborne_airplay api={1,sizeof(api),tile_start,tile_poll,tile_stop};
+    return host && session.ops?&api:0;
+}
 static void *controller;
 static void *(*controller_instance)(void);
 static int (*projection_enable)(void),(*link_type)(void),(*manual_off)(void *);
@@ -38,7 +58,7 @@ static void stock_restart(void) {
     if(restart_current)restart_current(0);else restart_legacy();
 }
 static int show(unsigned int generation,int aspect) {
-    struct mirror_rect r=aspect_physical_rect(aspect);
+    struct mirror_rect r=tile.owner?tile.physical:aspect_physical_rect(aspect);
     return video_show(generation,r.left,r.top,r.width,r.height);
 }
 static const struct session_ops operations={
@@ -81,9 +101,11 @@ static int flush(void *begin,void *end) {
     return (int)syscall(0xf0002L,(uintptr)begin,(uintptr)end,0L);
 }
 static int activate(const struct dashborne_host *api) {
-    if(!api || api->abi_version!=DASHBORNE_EXTENSION_ABI || api->struct_size<sizeof(*api) || host)return -1;
+    if(!api || api->abi_version!=DASHBORNE_EXTENSION_ABI || api->struct_size<sizeof(*api) || !api->resolve || !api->log || host)return -1;
     host=api;
-    if(!db_stock_version() ||
+    int version=db_stock_version();
+    const struct mirror_profile *profile=mirror_profile_for(version,db_december_menu());
+    if(!profile ||
        !fingerprint("/lib/libeasyui.so",826052u,0xece0feecu) ||
        !fingerprint("/res/lib/liblylinkui.so",50480u,0x30f47c7du) ||
        !fingerprint("/res/bin/lylinkapp_ab",149332u,0x75af0e16u) ||
@@ -91,40 +113,46 @@ static int activate(const struct dashborne_host *api) {
         log_message("screen-mirroring: unsupported app/projection fingerprint");return -1;
     }
     *(void **)(&started)=host->resolve(host->official_library,"_ZN2lk17is_lylink_startedEv");
-    restart=host->resolve(host->official_library,db_stock_version()==6114?"_ZN7lkvideo13restartLylinkEb":"_ZN7lkvideo13restartLylinkEv");
+    restart=host->resolve(host->official_library,profile->restart_has_flag?"_ZN7lkvideo13restartLylinkEb":"_ZN7lkvideo13restartLylinkEv");
     struct image_info image;
     if(!started || !restart || !dladdr((void *)restart,&image) || !image.base ||
-       (uintptr)restart!=(uintptr)image.base+DB_STOCK_OFFSET(0xf844c,0xbaa4c) ||
-       (uintptr)started!=(uintptr)image.base+DB_STOCK_OFFSET(0x132ffc,0x133ccc)) return -1;
-    if(db_stock_version()==6114)*(void **)(&restart_current)=restart;
+       (uintptr)restart!=(uintptr)image.base+profile->restart ||
+       (uintptr)started!=(uintptr)image.base+profile->started) {
+        log_message("screen-mirroring: link API mismatch");return -1;
+    }
+    if(profile->restart_has_flag)*(void **)(&restart_current)=restart;
     else *(void **)(&restart_legacy)=restart;
     if(!api->register_activity || !api->owns_callback)return -1;
 #define BIND(var,sym,offset) do { \
     *(void **)(&(var))=host->resolve(host->official_library,sym); \
-    if((uintptr)(var)!=(uintptr)image.base+(offset))return -1; \
+    if((uintptr)(var)!=(uintptr)image.base+(offset)){log_message("screen-mirroring: missing or changed " #var);return -1;} \
 }while(0)
-    BIND(controller_instance,"_ZN17DisplayController8instanceEv",DB_STOCK_OFFSET(0x115898,0xff544));
-    BIND(inhibit,"_ZN17DisplayController17inhibitDisplayOffENS_11InhibitUserEb",DB_STOCK_OFFSET(0x11585c,0xff508));
-    BIND(manual_off,"_ZN17DisplayController17getUserDisplayOffEv",DB_STOCK_OFFSET(0x11584c,0xff4f8));
-    BIND(projection_enable,"_ZN2lk17enable_projectionEv",DB_STOCK_OFFSET(0x132f00,0x133bcc));
-    BIND(link_type,"_ZN2lk15get_lylink_typeEv",DB_STOCK_OFFSET(0x132a90,0x133738));
-    BIND(request_restart,"_ZN2lk15request_restartEttb",DB_STOCK_OFFSET(0x1331ac,0x133e7c));
-    BIND(video_hide,"_ZN2lk10video_hideEv",DB_STOCK_OFFSET(0x132830,0x1334d8));
-    BIND(video_play,"_ZN2lk11video_startEv",DB_STOCK_OFFSET(0x133084,0x133d54));
-    BIND(video_show,"_ZN2lk10video_showEjiiii",DB_STOCK_OFFSET(0x1328e8,0x133590));
-    BIND(video_status,"_ZN2lk16get_video_statusEv",DB_STOCK_OFFSET(0x132a20,0x1336c8));
+    BIND(controller_instance,"_ZN17DisplayController8instanceEv",profile->controller);
+    BIND(inhibit,"_ZN17DisplayController17inhibitDisplayOffENS_11InhibitUserEb",profile->inhibit);
+    BIND(manual_off,"_ZN17DisplayController17getUserDisplayOffEv",profile->manual_off);
+    BIND(projection_enable,"_ZN2lk17enable_projectionEv",profile->enable);
+    BIND(link_type,"_ZN2lk15get_lylink_typeEv",profile->type);
+    BIND(request_restart,"_ZN2lk15request_restartEttb",profile->request);
+    BIND(video_hide,"_ZN2lk10video_hideEv",profile->hide);
+    BIND(video_play,"_ZN2lk11video_startEv",profile->play);
+    BIND(video_show,"_ZN2lk10video_showEjiiii",profile->show);
+    BIND(video_status,"_ZN2lk16get_video_statusEv",profile->status);
 #undef BIND
     controller=controller_instance();
-    if(!controller || (((unsigned char *)controller)[8]&0x80))return -1;
-    uintptr address=(uintptr)image.base+DB_STOCK_OFFSET(0xd10f8,0xddb30);
-    if(!map_page(address,&mask_page) || *(unsigned int *)address!=0xe3a01012u)return -1;
+    if(!controller || (((unsigned char *)controller)[8]&0x80)) {
+        log_message("screen-mirroring: display controller unavailable or in use");return -1;
+    }
+    uintptr address=(uintptr)image.base+profile->mask;
+    if(!map_page(address,&mask_page) || *(unsigned int *)address!=0xe3a01012u) {
+        log_message("screen-mirroring: receiver configuration mismatch");return -1;
+    }
     patches.mask=(struct instruction_patch){(unsigned int *)address,0xe3a01012u,0xe3001400u,0,protect_mask,flush};
     /* Miracast is optional: an unavailable receiver must not disable AirPlay. */
     *(void **)(&network_change)=host->resolve(host->official_library,"_ZN3net11change_modeE10net_mode_e");
     *(void **)(&network_mode)=host->resolve(host->official_library,"_ZN3net8get_modeEv");
-    uintptr gate=(uintptr)image.base+DB_STOCK_OFFSET(0x135644,0x13630c);
-    int miracast=(uintptr)network_change==(uintptr)image.base+DB_STOCK_OFFSET(0xa1b28,0xaa570) &&
-        (uintptr)network_mode==(uintptr)image.base+DB_STOCK_OFFSET(0xa1df8,0xaa840) &&
+    uintptr gate=(uintptr)image.base+profile->queue;
+    int miracast=(uintptr)network_change==(uintptr)image.base+profile->change_mode &&
+        (uintptr)network_mode==(uintptr)image.base+profile->get_mode &&
         fingerprint("/res/lib/libwfd.so",124288u,0xd0db4e86u) &&
         fingerprint("/res/bin/p2p_supplicant",883552u,0x70c7d50cu) &&
         map_page(gate,&network_page) && *(unsigned int *)gate==0x13530001u;
@@ -139,13 +167,19 @@ static int activate(const struct dashborne_host *api) {
     bound.network=network_change;bound.network_mode=network_mode;
     session=(struct mirror_session){.ops=&bound,.protocol=MIRROR_AIRPLAY,
         .supported=MIRROR_SUPPORT(MIRROR_AIRPLAY)|(miracast?MIRROR_SUPPORT(MIRROR_MIRACAST):0)};
-    if(window_bind(host,&session) || !host->register_extra ||
+    if(window_bind(host,&session)) {
+        log_message("screen-mirroring: cannot register the viewer");return -1;
+    }
+    if(!host->register_extra ||
        host->register_extra(host,"viewer","Screen Mirroring",
-           "AirPlay or experimental Miracast. Back restores CarPlay / Android Auto.",window_open))return -1;
+           "AirPlay or experimental Miracast. Back restores CarPlay / Android Auto.",fullscreen))return -1;
+    log_message(miracast?"screen-mirroring: AirPlay and experimental Miracast available":
+                         "screen-mirroring: AirPlay available");
     log_message("screen-mirroring: Extra entry ready; stock CarPlay/Android Auto unchanged");
     return 0;
 }
 static int deactivate(void) {
+    if(tile.owner && tile_stop(tile.owner))return -1;
     if(window_cleanup()) {
         log_message("screen-mirroring: viewer or callback cleanup pending; restart required");return -1;
     }

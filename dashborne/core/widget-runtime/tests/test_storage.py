@@ -15,13 +15,13 @@ class LayoutStorageTests(unittest.TestCase):
             config.write_text('format=1\nadb.enabled=0\nfuture.key=keep me\n')
             stock.write_text('{"original": true}\n')
             runner = root/'main.c'
-            runner.write_text('#include "storage.h"\nint main(int n,char **v){(void)n;return v[1][0]==\'p\'?!!layout_prepare():!!layout_save();}\n')
+            runner.write_text('#include "storage.h"\nint main(int n,char **v){(void)n;return v[1][0]==\'p\'?!!layout_prepare(n>2):!!layout_save(n>2);}\n')
             binary = root/'test'
             subprocess.run(['clang','-std=c11','-Wall','-Wextra','-Werror','-fsanitize=address,undefined',
                 f'-DCONFIG_CARD="{root}"',f'-DLAYOUT_STOCK="{stock}"',f'-DLAYOUT_RAM="{ram}"',
                 '-I',str(ROOT),str(runner),str(ROOT/'storage.c'),str(ROOT.parents[1]/'config.c'),'-o',str(binary)],check=True)
-            def run(action, success=True):
-                result = subprocess.run([str(binary),action],capture_output=True,env={**os.environ,'UBSAN_OPTIONS':'halt_on_error=1'})
+            def run(action, success=True, december=False):
+                result = subprocess.run([str(binary),action]+(["december"] if december else []),capture_output=True,env={**os.environ,'UBSAN_OPTIONS':'halt_on_error=1'})
                 self.assertEqual(result.returncode,0 if success else 1,result.stderr.decode())
             run('prepare');self.assertEqual(ram.read_bytes(),stock.read_bytes())
             original_stock = stock.read_bytes()
@@ -31,6 +31,15 @@ class LayoutStorageTests(unittest.TestCase):
                 self.assertIn(b'adb.enabled=0',config.read_bytes())
                 ram.unlink();run('prepare');self.assertEqual(ram.read_bytes(),content)
                 self.assertEqual(stock.read_bytes(),original_stock)
+            legacy=b'{"legacy-car":[529]}'
+            ram.write_bytes(legacy);run('save')
+            run('prepare',december=True);self.assertEqual(ram.read_bytes(),original_stock)
+            current=b'{"knob":[529],"example":[531]}'
+            ram.write_bytes(current);run('save',december=True)
+            self.assertIn(b'widgets.december.layout.bytes=',config.read_bytes())
+            run('prepare');self.assertEqual(ram.read_bytes(),legacy)
+            run('prepare',december=True);self.assertEqual(ram.read_bytes(),current)
+            self.assertEqual(stock.read_bytes(),original_stock)
             saved = config.read_bytes()
             ram.write_bytes(b'x'*12001);run('save',False);self.assertEqual(config.read_bytes(),saved)
             ram.write_bytes(b'{"changed":1}');(root/'dashborne.conf.next').mkdir()

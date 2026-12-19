@@ -14,7 +14,9 @@ struct rect {int x,y,w,h;};
 struct view {
     union {double align;unsigned char bytes[80];} native;
     struct dashborne_widget_view public;
-    void *grid,*button;
+    void *grid,*button,*container,*video;
+    struct rect aperture;
+    int video_attempted,dimmed;
     const void *last_theme;
     const struct widget_provider *provider,*attached_provider;
     unsigned int generation,attached_generation;
@@ -26,7 +28,7 @@ static int paused=1,poisoned;
 static void *activity,*code;
 static struct memory_edit hooks[8];
 static unsigned int hook_count;
-static void *native_table[25],*draw_table[13],**text_table;
+static void *native_table[26],*draw_table[13],**text_table;
 static int (*stock_count)(void *,int);
 static void *(*factory)(void *,const struct layout *,int),*(*button_lookup)(void *,int);
 static void (*grid_deactivate)(void *,unsigned short);
@@ -40,6 +42,15 @@ static void (*json_ctor)(void *,int),(*json_dtor)(void *),(*reader_ctor)(void *)
 static int (*json_parse)(void *,const char *,const char *,void *,int);
 static void (*parse_controls)(void *,const void *),(*invalidate)(void *,const struct rect *);
 static void (*base_draw)(void *,void *),(*cpp_delete)(void *);
+static void *(*widget_book)(void),*(*active_page)(void *),**video_table;
+static const struct rect *(*get_position)(void *);
+static struct rect (*absolute_position)(void *);
+static int (*window_valid)(void *),(*is_invalid)(void *);
+static void (*video_position)(void *,const struct rect *);
+static void hide_video(struct view *v) {
+    if(v->video && is_visible(v->video))visible(v->video,0);
+    v->aperture=(struct rect){0};
+}
 static void *pointer(const void *p){void *v;memcpy(&v,p,sizeof(v));return v;}
 static struct view *native_view(void *p) {
     for(int i=0;i<VIEW_COUNT;++i)if(p==views[i].native.bytes)return &views[i];return 0;
@@ -52,18 +63,25 @@ static void apply_theme(void *p,const void *config) {
     int offset=v->public.height==224?(v->public.width==250?0x5c:0x7c):
         v->public.width==250?0x6c:0x1a4+(v->public.width-510)/260*12;
     int invalid=offset<0x100?12:8;
+    const int december=widget_is_december();
+    if(december)offset+=8;
     const unsigned char *c=config;
     button_picture(v->button,0,pointer(c+offset));
     button_picture(v->button,1,pointer(c+offset+4));
     button_picture(v->button,4,pointer(c+offset+invalid));
-    unsigned int primary,secondary,selected;memcpy(&primary,c+0x20c,4);
-    memcpy(&selected,c+0x210,4);memcpy(&secondary,c+0x214,4);
+    const unsigned int colors=december?0x224:0x20c;
+    unsigned int primary,secondary,selected;memcpy(&primary,c+colors,4);
+    memcpy(&selected,c+colors+4,4);memcpy(&secondary,c+colors+8,4);
     text_color(v->public.value,0,primary);text_color(v->public.value,1,selected);
     text_color(v->public.title,0,secondary);text_color(v->public.status,0,secondary);
     v->last_theme=config;
 }
 static void alpha(void *p,int value) {
-    struct view *v=native_view(p);if(v && v->public.window)set_alpha(v->public.window,(unsigned char)value);
+    struct view *v=native_view(p);if(!v || !v->public.window)return;
+    v->dimmed=value!=255;
+    /* setEditable invalidates the button before its alpha callback. */
+    if(v->video && (v->dimmed || is_invalid(v->button)))hide_video(v);
+    set_alpha(v->public.window,(unsigned char)value);
 }
 static void render(void *self,void *surface) {
     base_draw(self,surface);
@@ -86,8 +104,123 @@ static const char document_format[]=
  "\"button__action\":{\"id\":%d,\"fontSize\":18,\"alignment\":37,\"visible\":false,\"touchable\":true,"
  "\"backgroundColor\":2237484,\"colorTab\":{\"color0\":14738154}}}}";
 static void release_provider(struct view *v) {
-    if(v->attached && v->attached_provider && v->attached_provider->widget->destroy)v->attached_provider->widget->destroy(&v->public);
-    v->attached=0;v->public.user=0;v->attached_provider=0;v->failed=0;
+    int attached=v->attached;v->attached=0;
+    hide_video(v);
+    if(attached && v->attached_provider && v->attached_provider->widget->destroy)v->attached_provider->widget->destroy(&v->public);
+    v->public.user=0;v->attached_provider=0;v->failed=0;
+}
+static int append_controls(void *container,const char *document,int n) {
+    union {double align;unsigned char bytes[256];} reader;
+    union {double align;unsigned char bytes[64];} json;
+    reader_ctor(&reader);json_ctor(&json,0);
+    int ok=json_parse(&reader,document,document+n,&json,0);
+    if(ok)parse_controls(container,&json);
+    json_dtor(&json);reader_dtor(&reader);
+    return ok;
+}
+static struct view *owner(struct dashborne_widget_view *view) {
+    for(int i=0;i<VIEW_COUNT;++i)if(view==&views[i].public && views[i].initialized)return &views[i];
+    return 0;
+}
+static int same_rect(struct rect a,struct rect b) {
+    return a.x==b.x && a.y==b.y && a.w==b.w && a.h==b.h;
+}
+static int contains(struct rect outer,struct rect inner) {
+    return inner.w>0 && inner.h>0 && inner.x>=outer.x && inner.y>=outer.y &&
+        (long long)inner.x+inner.w<=(long long)outer.x+outer.w &&
+        (long long)inner.y+inner.h<=(long long)outer.y+outer.h;
+}
+static struct rect content_rect(int w,int h) {
+    return (struct rect){12,54,w-24,h-108};
+}
+static int video_area(struct view *v,struct rect *area) {
+    struct dashborne_widget_view *view=&v->public;
+    if(!video_table || !activity || paused || !v->attached || v->failed || !v->provider ||
+       v->attached_provider!=v->provider || v->attached_generation!=v->generation ||
+       !view->visible || view->editing || v->native.bytes[0x14] || v->dimmed || is_invalid(v->button) ||
+       !window_valid(view->window) || !is_visible(view->window) || parent(view->window)!=v->container)return 0;
+    void *book=widget_book();
+    if(!book || active_page(book)!=v->grid)return 0;
+    int size=DBW_1X2;
+    while(size<DBW_SIZE_COUNT && widget_sizes[size].width!=view->width)++size;
+    if(size==DBW_SIZE_COUNT || view->height!=widget_sizes[size].height)return 0;
+    const struct rect *local=get_position(view->window);
+    if(!local || local->w!=view->width || local->h!=view->height)return 0;
+    struct rect tile=*local;
+    /* The active page rests at local y=0. WidgetBook moves all three page
+       windows vertically while sliding, even when their visible bit is set.
+       Check the whole tile against every enclosing clip before opening. */
+    int depth=0;
+    for(void *p=v->container;p;p=parent(p)) {
+        if(++depth>16 || !is_visible(p))return 0;
+        const struct rect *r=get_position(p);
+        if(!r || (p==v->container && r->y!=0) ||
+           !contains((struct rect){0,0,r->w,r->h},tile) ||
+           __builtin_add_overflow(tile.x,r->x,&tile.x) ||
+           __builtin_add_overflow(tile.y,r->y,&tile.y))return 0;
+    }
+    if(!contains((struct rect){0,0,1920,480},tile) ||
+       !same_rect(absolute_position(view->window),tile))return 0;
+    *area=content_rect(tile.w,tile.h);
+    area->x+=tile.x;area->y+=tile.y;
+    return 1;
+}
+static int get_video_rect(struct dashborne_widget_view *view,int out[4]) {
+    struct view *v=owner(view);struct rect area;
+    if(!v)return 0;
+    if(!out || !video_area(v,&area)){hide_video(v);return 0;}
+    if(v->video && is_visible(v->video) && (!contains(area,v->aperture) ||
+       parent(v->video)!=view->window || !window_valid(v->video) ||
+       !same_rect(absolute_position(v->video),v->aperture)))hide_video(v);
+    out[0]=area.x;out[1]=area.y;out[2]=area.w;out[3]=area.h;
+    return 1;
+}
+static int ensure_video(struct view *v,struct rect local) {
+    void *window=v->public.window;
+    if(!v->video) {
+        if(v->video_attempted)return 0;
+        v->video_attempted=1;
+        int id=610007+16*(int)(v-views);
+        if(find(window,id))return 0;
+        /* The window owns this non-interactive child. ZKVideoView's native
+           onDraw clears only its own bounds. No playback is started here. */
+        char document[256];
+        int n=snprintf(document,sizeof(document),
+            "{\"videoview__widget\":{\"id\":%d,\"visible\":false,\"touchable\":false,"
+            "\"position\":{\"left\":%d,\"top\":%d,\"width\":%d,\"height\":%d}}}",
+            id,local.x,local.y,local.w,local.h);
+        if(n<0 || (usize)n>=sizeof(document) || !append_controls(window,document,n))return 0;
+        void *child=find(window,id);
+        if(!child || parent(child)!=window || *(void ***)child!=video_table+2)return 0;
+        v->video=child;
+    }
+    return parent(v->video)==window && *(void ***)v->video==video_table+2 && window_valid(v->video);
+}
+static int set_video_rect(struct dashborne_widget_view *view,const int *xywh) {
+    struct view *v=owner(view);struct rect area;
+    if(!v)return 0;
+    if(!xywh){hide_video(v);return 1;}
+    struct rect requested={xywh[0],xywh[1],xywh[2],xywh[3]};
+    if(!video_area(v,&area) || !contains(area,requested))goto reject;
+    struct rect local=content_rect(view->width,view->height);
+    local.x+=requested.x-area.x;local.y+=requested.y-area.y;
+    local.w=requested.w;local.h=requested.h;
+    if(!ensure_video(v,local))goto reject;
+    const struct rect *position=get_position(v->video);
+    if(!position)goto reject;
+    if(!same_rect(*position,local)) {
+        hide_video(v);video_position(v->video,&local);
+    }
+    /* Recheck the moving page after child creation/relocation and before
+       exposing any pixels. This also rejects a stale caller's rectangle. */
+    struct rect current;
+    if(!video_area(v,&current) || !same_rect(current,area) ||
+       !same_rect(absolute_position(v->video),requested))goto reject;
+    v->aperture=requested;
+    if(!is_visible(v->video))visible(v->video,1);
+    if(is_visible(v->video))return 1;
+reject:
+    hide_video(v);return 0;
 }
 static int create_controls(struct view *v,int index,void *grid) {
     /* A stock 1x1 window identifies this grid's moving page parent. */
@@ -98,16 +231,12 @@ static int create_controls(struct view *v,int index,void *grid) {
     if(find(container,id))return -1;
     char document[2048];int n=snprintf(document,sizeof(document),document_format,id,id+1,id+2,id+3,id+4,id+5,id+6);
     if(n<0 || (usize)n>=sizeof(document))return -1;
-    union {double align;unsigned char bytes[256];} reader;
-    union {double align;unsigned char bytes[64];} json;
-    reader_ctor(&reader);json_ctor(&json,0);
-    int ok=json_parse(&reader,document,document+n,&json,0);
-    if(ok)parse_controls(container,&json);
-    json_dtor(&json);reader_dtor(&reader);
+    int ok=append_controls(container,document,n);
     v->public=(struct dashborne_widget_view){.struct_size=sizeof(v->public),.instance=(unsigned int)index,
         .window=find(container,id),.canvas=find(container,id+2),.title=find(container,id+3),
-        .value=find(container,id+4),.status=find(container,id+5),.action=find(container,id+6)};
-    v->button=find(container,id+1);v->grid=grid;
+        .value=find(container,id+4),.status=find(container,id+5),.action=find(container,id+6),
+        .get_video_rect=video_table?get_video_rect:0,.set_video_rect=video_table?set_video_rect:0};
+    v->button=find(container,id+1);v->grid=grid;v->container=container;
     if(!ok || !v->public.window || !v->button || !v->public.canvas || !v->public.title ||
        !v->public.value || !v->public.status || !v->public.action || *(void ***)v->public.canvas!=text_table+2)return -1;
     base_ctor(v->native.bytes);*(void ***)v->native.bytes=native_table+2;
@@ -123,11 +252,12 @@ static void dimensions(struct view *v,const struct widget_geometry *g) {
     /* Button status pictures have their own drawing rectangle. Resizing the
        control alone leaves the frame at its original 250x224 dimensions. */
     set_icon_position(v->button,&(struct rect){0,0,w,h});
-    set_position(v->public.canvas,&(struct rect){12,54,w-24,h-108});
+    struct rect content=content_rect(w,h);
+    set_position(v->public.canvas,&content);
     int action_width=w==250?64:108;
     set_position(v->public.title,&(struct rect){16,12,w-action_width-48,36});
     text_size(v->public.title,w==250?16:22);text_size(v->public.status,w==250?16:19);
-    set_position(v->public.value,&(struct rect){12,54,w-24,h-108});
+    set_position(v->public.value,&content);
     set_position(v->public.status,&(struct rect){12,h-48,w-24,36});
     set_position(v->public.action,&(struct rect){w-action_width-16,12,action_width,36});
     text(v->public.title,"");text(v->public.value,"");text(v->public.status,"");text(v->public.action,"");
@@ -135,7 +265,7 @@ static void dimensions(struct view *v,const struct widget_geometry *g) {
 }
 static void *activate_widget(void *grid,const struct layout *layout,int editing) {
     unsigned int source=layout && layout->begin && layout->end>layout->begin?layout->begin[0]:0;
-    if(source<FIRST_SOURCE || source>LAST_SOURCE)return factory(grid,layout,editing);
+    if(source<widget_first_source() || source>LAST_SOURCE)return factory(grid,layout,editing);
     const struct widget_geometry *g=0;
     for(int s=0;s<DBW_SIZE_COUNT;++s)if(widget_sizes[s].type==layout->type)g=&widget_sizes[s];
     /* Older car placements borrowed any of the four 2x2 outlooks. */
@@ -145,6 +275,7 @@ static void *activate_widget(void *grid,const struct layout *layout,int editing)
         struct view *v=&views[i];
         if(v->grid && (v->grid!=grid || (v->public.window && is_visible(v->public.window))))continue;
         if(!v->initialized && create_controls(v,i,grid))return 0;
+        hide_video(v);
         ++v->generation;dimensions(v,g);v->source=source;v->provider=provider_for(source);
         text(v->public.title,v->provider?v->provider->widget->title:"Unavailable widget");
         if(!v->provider)text(v->public.status,"Enable its extension");
@@ -185,6 +316,31 @@ static int hook_entry(unsigned char *at,unsigned int first,unsigned int second,v
     if(memory_prepare(&hooks[hook_count],at,&first,&jump,4))return -1;++hook_count;
     return 0;
 }
+/* Keep the base initialization callback. December adds an interface method
+   before initialize, shifting both that method and setAlpha by one slot. */
+static void native_widget_table(void **base_table,int december) {
+    const int initialize=december?22:21,words=december?26:25;
+    for(int i=0;i<words;++i)
+        native_table[i]=i<2 || i==14 || i==initialize?base_table[i]:(void *)noop;
+    native_table[12]=(void *)apply_theme;
+    native_table[initialize+1]=(void *)alpha;
+}
+/* A missing video API leaves older, non-video widgets fully usable. */
+static void bind_video(const struct dashborne_host *h) {
+    *(void **)(&widget_book)=h->resolve(h->official_library,"_ZN10WidgetBook8instanceEv");
+    *(void **)(&active_page)=h->resolve(h->official_library,"_ZNK10WidgetBook13getActiveGridEv");
+    *(void **)(&get_position)=h->resolve(h->ui_runtime,"_ZNK6ZKBase11getPositionEv");
+    *(void **)(&absolute_position)=h->resolve(h->ui_runtime,"_ZNK6ZKBase19getAbsolutePositionEv");
+    *(void **)(&window_valid)=h->resolve(h->ui_runtime,"_ZNK6ZKBase10isWndValidEv");
+    *(void **)(&is_invalid)=h->resolve(h->ui_runtime,"_ZNK6ZKBase9isInvalidEv");
+    *(void **)(&video_position)=h->resolve(h->ui_runtime,"_ZN11ZKVideoView11setPositionERK14LayoutPosition");
+    void *draw=h->resolve(h->ui_runtime,"_ZN11ZKVideoView6onDrawEP8ZKCanvas");
+    video_table=h->resolve(h->ui_runtime,"_ZTV11ZKVideoView");
+    if(!widget_book || !active_page || !get_position || !absolute_position || !window_valid ||
+       !is_invalid || !video_position || !draw || !video_table || video_table[10]!=draw) {
+        video_table=0;h->log(h,"widgets: native video view unavailable");
+    }
+}
 int views_bind(const struct dashborne_host *h) {
 #define BIND(v,lib,s) do {*(void **)(&(v))=h->resolve(lib,s);if(!(v)){h->log(h,"widgets: missing " s);return -1;}}while(0)
 #define APP(v,s) BIND(v,h->official_library,s)
@@ -212,21 +368,29 @@ int views_bind(const struct dashborne_host *h) {
 #undef BIND
     struct image_info image;
     h->log(h,"widgets: view symbols resolved");
-    if(sizeof(void *)!=4 || !dladdr(base_table,&image) || base_table!=(void **)((unsigned char *)image.base+0x351e10) ||
+    const int december=widget_is_december();
+    if(sizeof(void *)!=4 || !dladdr(base_table,&image) ||
+       base_table!=(void **)((unsigned char *)image.base+(december?0x33be18:0x351e10)) ||
        text_table[10]!=(void *)base_draw)return -1;
+    unsigned char *base=image.base;
+    if(december) {
+        void *initialize=h->resolve(h->official_library,"_ZN11IWidgetBase10initializeEv");
+        if(!initialize || base_table[22]!=initialize ||
+           h->resolve(h->official_library,"_ZN11DisplayGrid14activateWidgetERK9WdgLayoutb")!=base+0xe4ba0 ||
+           h->resolve(h->official_library,"_ZN11DisplayGrid13getByButtonIDEi")!=base+0xe30c0 ||
+           h->resolve(h->official_library,"_ZNK11DisplayGrid11videoLayoutEv")!=base+0xdcfe8 ||
+           h->resolve(h->official_library,"_ZN10WidgetEdit11countOnPageE12WdgOutlook_t")!=base+0x12980c)return -1;
+    }
     /* Use the app's allocator pair through its verified delete PLT entry. */
-    cpp_delete=(void (*)(void *))((unsigned char *)image.base+DB_STOCK_OFFSET(0x9893c,0x9896c));
-    for(int i=0;i<25;++i)native_table[i]=base_table[i];
-    for(int i=0;i<23;++i)if(i!=12 && i!=19)native_table[i+2]=(void *)noop;
-    native_table[12]=(void *)apply_theme;native_table[22]=(void *)alpha;
+    cpp_delete=(void (*)(void *))(base+(december?0x99f0c:DB_STOCK_OFFSET(0x9893c,0x9896c)));
+    bind_video(h);native_widget_table(base_table,december);
     for(int i=0;i<13;++i)draw_table[i]=text_table[i];draw_table[10]=(void *)render;
     h->log(h,"widgets: view tables verified");
     code=mmap(0,4096,3,0x22,-1,0);if(code==(void *)-1){code=0;return -1;}
-    unsigned char *base=image.base;
-    if(hook_entry(base+DB_STOCK_OFFSET(0x11c014,0x1067e4),0xe92d47f0u,0xe1a07001u,(void *)activate_widget,code) ||
-       hook_entry(base+DB_STOCK_OFFSET(0x11b26c,0x105a3c),0xe92d47f0u,0xe2809e56u,(void *)get_by_button,(unsigned int *)code+4) ||
-       hook_entry(base+DB_STOCK_OFFSET(0x113c4c,0xfd8e4),0xe5902018u,0xe590101cu,(void *)video_layout,(unsigned int *)code+8) ||
-       hook_entry(base+DB_STOCK_OFFSET(0xf8d58,0xbb35c),0xe92d41f0u,0xe1a08000u,(void *)count_stock,(unsigned int *)code+12))return -1;
+    if(hook_entry(base+(december?0xe4ba0:DB_STOCK_OFFSET(0x11c014,0x1067e4)),0xe92d47f0u,0xe1a07001u,(void *)activate_widget,code) ||
+       hook_entry(base+(december?0xe30c0:DB_STOCK_OFFSET(0x11b26c,0x105a3c)),0xe92d47f0u,0xe2809e56u,(void *)get_by_button,(unsigned int *)code+4) ||
+       hook_entry(base+(december?0xdcfe8:DB_STOCK_OFFSET(0x113c4c,0xfd8e4)),0xe5902018u,0xe590101cu,(void *)video_layout,(unsigned int *)code+8) ||
+       hook_entry(base+(december?0x12980c:DB_STOCK_OFFSET(0xf8d58,0xbb35c)),0xe92d41f0u,0xe1a08000u,(void *)count_stock,(unsigned int *)code+12))return -1;
     h->log(h,"widgets: entry hooks prepared");
     if(syscall(0xf0002L,(uintptr)code,(uintptr)code+64,0L) || mprotect(code,4096,5))return -1;
     *(void **)(&factory)=code;*(void **)(&button_lookup)=(unsigned int *)code+4;
@@ -237,12 +401,14 @@ int views_bind(const struct dashborne_host *h) {
 }
 void views_activity(void *self){activity=self;}
 void views_pause(int value){
-    if(value && !paused)for(int i=0;i<VIEW_COUNT;++i) {
+    int suspending=value && !paused;
+    paused=value;
+    if(suspending)for(int i=0;i<VIEW_COUNT;++i) {
         struct view *v=&views[i];
+        hide_video(v);
         if(v->attached && v->attached_provider && v->attached_provider->widget->suspend)
             v->attached_provider->widget->suspend(&v->public);
     }
-    paused=value;
 }
 void views_tick(unsigned long long now) {
     if(paused)return;
@@ -255,11 +421,14 @@ void views_tick(unsigned long long now) {
         v->public.visible=is_visible(v->public.window) && container && is_visible(container);
         if(!is_visible(v->public.window)){release_provider(v);continue;}
         if(v->attached && v->attached_generation!=v->generation)release_provider(v);
+        if(v->video && is_visible(v->video)) {
+            int bounds[4];get_video_rect(&v->public,bounds);
+        }
         if(!v->provider || v->failed)continue;
         if(!v->attached) {
             v->attached=1;v->attached_provider=v->provider;v->attached_generation=v->generation;
             if(v->provider->widget->create && v->provider->widget->create(&v->public)) {
-                v->failed=1;text(v->public.status,"Widget could not start");continue;
+                v->failed=1;hide_video(v);text(v->public.status,"Widget could not start");continue;
             }
         }
         if(v->provider->widget->update)v->provider->widget->update(&v->public,now);
@@ -279,6 +448,7 @@ int views_click(void *control) {
 int views_detach(void) {
     for(int i=0;i<VIEW_COUNT;++i) {
         struct view *v=&views[i];
+        hide_video(v);
         if(v->initialized) {unsigned short id;memcpy(&id,v->native.bytes+48,2);grid_deactivate(v->grid,id);}
         release_provider(v);
         if(v->public.canvas) {

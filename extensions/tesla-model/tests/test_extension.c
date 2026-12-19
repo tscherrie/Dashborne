@@ -7,6 +7,8 @@ static unsigned char action_control;
 static unsigned int action_background=2237484;
 static struct tm_reading reading={.connected=1,.gear=TM_DRIVE,.known=63};
 int tm_data_bind(const struct dashborne_host *h){(void)h;return 0;}
+static int december;
+int tm_data_december(void){return december;}
 void tm_data_read(struct tm_reading *r){*r=reading;++read_count;}
 int tm_image_valid(const char *p){(void)p;return 1;}
 int tm_pack_load(struct tm_pack *p,const char *dir){(void)p;(void)dir;return 0;}
@@ -23,11 +25,12 @@ static void text(void *p,const char *s){(void)p;assert(!*s);}
 static void invalidate(struct dashborne_widget_view *v){assert(v);++repaints;}
 static void log_message(const struct dashborne_host *h,const char *s){(void)h;(void)s;}
 static int fills,lamp_boxes,backing_rows;
+static int boxes;
 static unsigned int theme_words[140],last_brush,dc_words[64],road_buffer[486*434];
 static const void *theme_config(void){return theme_words;}
 static void brush_color(void *p,unsigned int color){(void)p;last_brush=color;dc_words[4]=color;assert((color>>24)==255 && (color&0xffffff));}
 static void clipped_box(void *p,int x,int y,int w,int h){
-    (void)p;assert(x>=0&&y>=0&&x+w<=486&&y+h<=434);
+    (void)p;++boxes;assert(x>=0&&y>=0&&w>0&&h>0&&x+w<=486&&y+h<=434);
     if(w==3&&h==3)++lamp_boxes;
     else if(w==88&&x==199&&y>=173&&y+h<=261)backing_rows+=h;
 }
@@ -121,5 +124,18 @@ int main(void) {
         suspend(&a);destroy(&a);assert(!users&&!live&&action_alpha==255&&action_background==2237484);
     }
     assert(peak<=CACHE_SIZE);
+    /* The built-in view draws with the native canvas, even with zero files. */
+    december=1;theme_words[0x224/4]=0x171a20;assert(card_color()==0xffffff);
+    schematic=1;pack=(struct tm_pack){0};selected_variant=0;
+    int old_loads=loads,old_boxes=boxes;
+    assert(!create(&a));
+    for(int gear=TM_UNKNOWN;gear<=TM_DRIVE;gear++) {
+        reading=(struct tm_reading){.connected=gear!=TM_UNKNOWN,.gear=gear,.speed=42};
+        update(&a,800000000ull+gear*50000ull);draw(&a,(void *)1);
+        assert(boxes>old_boxes&&!live&&loads==old_loads);old_boxes=boxes;click(&a);
+    }
+    assert(!selected_variant);
+    a.editing=1;click(&a);assert(!selected_variant);a.editing=0;
+    destroy(&a);assert(!users&&!live&&loads==old_loads);
     puts("Tesla Model: bounded shared cache, model cycling, visibility, reuse and teardown passed");
 }

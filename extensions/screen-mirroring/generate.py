@@ -32,7 +32,9 @@ def screen():
             touchable=True,selected=id==299183,
             picTab={'pic0':'dash/settings/listitem_bg_n.png',
                     'pic2':'dash/settings/listitem_bg_s.png'})
-    chooser['textview__status']=label(599186,'Mirror your iPhone using AirPlay.',560,110,620,90,24)
+    chooser['textview__status']=label(599186,'Tap below to change iPhone fit.',560,66,620,58,23)
+    chooser['button__fit']=dict(label(299186,'iPhone portrait',670,127,400,78,26),
+        touchable=True,backgroundColor=0x27384a,colorTab={'color0':0xb4deff,'color1':0xffffff})
     chooser['button__start']=dict(label(299185,'Start mirroring',670,230,400,80,28),
         touchable=True,picTab={'pic0':'dash/settings/btn_con_n.png',
                               'pic1':'dash/settings/btn_con_p.png'})
@@ -44,7 +46,7 @@ def screen():
     root['window__z_retry']=control(299181,'retry',1826,14,119183)
     root['window__z_hint']=dict(id=119184,position=pos(800,400,320,56),
         backgroundColor=0x17191d,visible=False,touchable=False,
-        textview__ratio=label(599185,'Full width',0,0,320,56,24))
+        textview__ratio=label(599185,'iPhone portrait',0,0,320,56,24))
     return root
 if __name__=='__main__':
     data=screen();blob=encode(data);assert decode(blob)==data

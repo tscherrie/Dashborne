@@ -1,14 +1,36 @@
 # Tesla Skin
 
-Tesla-inspired typography, flat surfaces and controls for the stock DASH interface.
-It keeps the dashboard layout and native widget behavior, with light and dark
-palettes that follow **Settings → Configuration → Display theme**.
+Tesla-inspired styling for the stock DASH interface. The installed dashboard
+build determines which artwork and styling are available. Light and dark
+palettes follow **Settings → Configuration → Display theme**.
 
 Enable **Tesla Skin** in Dashborne's boot menu, then continue booting. Theme
 changes take effect when you leave stock Settings; reopen Settings to see its
 matching palette. Disable the extension and restart to return to the stock style.
 
-## Appearance
+## December 10, 2026 dashboard
+
+This build uses the stock theme switch and Dashborne's managed read-only
+overlays. The skin changes 46 PNGs across the two modes, including the
+1×1, 1×2, 2×1 and combined-value card backgrounds, digital clock background
+and media buttons. It retains the factory fonts, layout, gauges, gear and
+warning indicators, data bindings and settings pages. The 6.11.4 theme
+adapter and its custom power bars do not run on this build.
+
+The extension verifies the app, FlyThings runtime, dashboard and widget editor
+layouts, and every stock and bundled image in `december.inc` before requesting
+any overlay. A mismatch stops activation. The extension engine cleans up the
+mounts on rollback or exit. Use the packaged artwork for this profile. The
+older layout compiler below is specific to 6.11.4.
+
+Run the host checks with an optional local copy of the December UI directory
+containing the layouts and both image trees.
+
+```sh
+TESLA_SKIN_DECEMBER_CAPTURE=/path/to/december-ui sh extensions/tesla-skin/test.sh
+```
+
+## Stock 6.11.4 appearance
 
 - Neutral dashboard cards, larger digital speed and thin white circular gauges.
 - Digital A/D power bars: green regeneration to the left, gray consumption to
@@ -22,14 +44,14 @@ matching palette. Disable the extension and restart to return to the stock style
 The skin adapts the Model 3/Y visual style to the DASH's wide display, using
 Inter and original artwork. The dashboard layout remains the stock DASH layout.
 
-## Theme framework
+## Stock 6.11.4 theme framework
 
 Colors, typography and per-control overrides live in [`theme.json`](theme.json).
 The engine supports authored PNG overrides and derives matching neutral colors
 from installed images when a replacement is absent. See [Building themes](THEMES.md)
 for the schema, build steps and device validation.
 
-## Implementation
+## Stock 6.11.4 implementation
 
 The theme engine targets stock OS **6.11.4** and its verified FlyThings runtime.
 Binary and layout fingerprints reject other builds. It compiles small layout

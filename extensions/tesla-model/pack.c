@@ -1,4 +1,11 @@
 #include "pack.h"
+#ifdef __APPLE__
+extern int *__error(void);
+#define TM_ERROR (*__error())
+#else
+extern int *__errno_location(void);
+#define TM_ERROR (*__errno_location())
+#endif
 extern int open(const char *,int,...),read(int,void *,unsigned int),close(int);
 extern int snprintf(char *,__SIZE_TYPE__,const char *,...);
 int tm_image_valid(const char *path) {
@@ -35,7 +42,7 @@ int tm_pack_load(struct tm_pack *p,const char *directory) {
     char path[512],text[1024];
     int len=snprintf(path,sizeof(path),"%s/models/index",directory);
     if(len<0 || (unsigned int)len>=sizeof(path))return -1;
-    int fd=open(path,0);if(fd<0)return -1;
+    int fd=open(path,0);if(fd<0)return TM_ERROR==2?TM_PACK_ABSENT:-1;
     unsigned int used=0;int n=0;
     while(used<sizeof(text) && (n=read(fd,text+used,sizeof(text)-used))>0)used+=(unsigned int)n;
     close(fd);if(n<0 || used==sizeof(text))return -1;

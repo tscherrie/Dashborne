@@ -3,6 +3,8 @@
 #include <string.h>
 static int parse(const char *s){struct tm_pack p;return tm_pack_parse(&p,s,(unsigned int)strlen(s));}
 int main(void) {
+    struct tm_pack p={0};
+    assert(tm_pack_load(&p,"./tests/absent-pack")==TM_PACK_ABSENT);
     assert(!parse("tesla-model-v1\nhighland-gray\nhighland-red\n"));
     assert(!parse("tesla-model-v1\nmodel-s-silver"));
     assert(parse("tesla-model-v1\n"));assert(parse("tesla-model-v1\n../escape\n"));

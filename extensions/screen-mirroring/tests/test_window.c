@@ -38,15 +38,19 @@ int main(void) {
     void *s=create();assert(s && live==s && !create());created(s);resumed(s);
     assert(started==0 && selecting && visibility[7] && selected_protocol==AIRPLAY);
     int choice=MIRACAST;click(s,&choice);assert(state.protocol==MIRROR_MIRACAST && selected_protocol==MIRACAST);
+    assert(state.aspect==VIDEO_WIDE);
+    choice=FIT;click(s,&choice);assert(state.aspect==VIDEO_CLASSIC && !started);
+    choice=AIRPLAY;click(s,&choice);assert(state.aspect==PHONE_PORTRAIT);
+    choice=MIRACAST;click(s,&choice);assert(state.aspect==VIDEO_CLASSIC);
     state.supported=MIRROR_SUPPORT(MIRROR_AIRPLAY);choice=AIRPLAY;click(s,&choice);
     choice=MIRACAST;click(s,&choice);assert(state.protocol==MIRROR_AIRPLAY); /* Unsupported stays disabled. */
     choice=START;click(s,&choice);
     assert(started==1 && !selecting && !visibility[7] && !visibility[0] && visibility[1]);
     state.state=MIRROR_PLAYING;timer_secondary((char *)s+4,TIMER);
     assert(visibility[0] && !visibility[1] && !visibility[2] && clock_ticks==1);
-    assert(last_position.width==1920 && last_position.height==480 && position_calls==1 && !visibility[5]);
+    assert(last_position.width==222 && last_position.height==480 && position_calls==1 && !visibility[5]);
     int aspect_button=ASPECT;click(s,&aspect_button);
-    assert(last_position.width==854 && position_calls==2 && started==1 && !closes);
+    assert(last_position.width==1040 && position_calls==2 && started==1 && !closes);
     assert(last_label==aspect_label(1) && visibility[0] && visibility[5]);
     for(int i=0;i<20;++i)timer(s,TIMER);
     assert(!visibility[5]); /* Ratio hint never becomes a permanent video bar. */

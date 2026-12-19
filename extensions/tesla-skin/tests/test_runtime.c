@@ -35,7 +35,56 @@ static void *lookup(void *self,int id){(void)self;(void)id;lookups++;return 0;}
 static const char *named(void *self){(void)self;return "native-name";}
 static void *resolve(void *library,const char *name){(void)library;for(unsigned i=0;i<PAGE_COUNT;i++)if(!strcmp(name,pages[i].vtable_name))return tables[i];if(strstr(name,"8onCreateEv"))return (void *)created;if(strstr(name,"7onTimerEi"))return (void *)timed;if(strstr(name,"8onResumeEv"))return (void *)resumed;if(strstr(name,"8onIntentEPK6Intent"))return (void *)intended;return 0;}
 static int owns(const struct dashborne_host *api,const void *callback){(void)api;return callback==(void *)created||callback==(void *)timed||callback==(void *)resumed||callback==(void *)intended;}
+static unsigned checks,overlays,bad_check,bad_overlay;
+static const char *skin_log;
+static void record(const struct dashborne_host *api,const char *message){(void)api;skin_log=message;}
+static int inspect_resource(const char *path,struct signature expected){
+ ++checks;
+ if(checks==bad_check)return 0;
+ if(starts(path,"/res/ui/")){
+  const char *capture=getenv("TESLA_SKIN_DECEMBER_CAPTURE");
+  if(!capture)return 1;
+  char fixture[1024];
+  return skin_path(fixture,sizeof(fixture),capture,path+8)&&file_matches(fixture,expected);
+ }
+ assert(starts(path,"./assets/ui/"));
+ return file_matches(path,expected);
+}
+static int record_overlay(const struct dashborne_host *api,const char *source,const char *target){
+ (void)api;
+ assert(checks==2+2*ART_COUNT&&overlays<ART_COUNT);
+ assert(starts(source,"assets/ui/")&&starts(target,"/res/ui/"));
+ assert(!strcmp(source+10,december_artwork[overlays].name)&&!strcmp(source+10,target+8));
+ return ++overlays==bad_overlay?-1:0;
+}
+static void test_december(void){
+ struct dashborne_host api={.log=record,.extension_directory="."};
+ assert(december_skin(&api,inspect_resource)==-1&&!checks&&!overlays);
+ api.overlay_file=record_overlay;
+ for(bad_check=1;bad_check<=2+2*ART_COUNT;bad_check++){
+  checks=0;
+  assert(december_skin(&api,inspect_resource)==-1&&checks==bad_check&&!overlays);
+ }
+ bad_check=0;
+ for(bad_overlay=1;bad_overlay<=ART_COUNT;bad_overlay+=ART_COUNT-1){
+  checks=overlays=0;
+  assert(december_skin(&api,inspect_resource)==-1&&overlays==bad_overlay);
+ }
+ checks=overlays=bad_overlay=0;
+ assert(!december_skin(&api,inspect_resource)&&overlays==ART_COUNT);
+ assert(skin_log&&strstr(skin_log,"artwork active"));
+ assert(!table_changed&&!file_changed&&!image_changed&&!dashboard_timer_listener);
+ assert(!bitmap_changed[0]&&!bitmap_changed[1]&&!power_quick);
+ struct signature s=december_artwork[0].art;
+ const char *path="assets/ui/dash/btn_bg1x1_n.png";
+ assert(file_matches(path,s));
+ assert(!file_matches(path,(struct signature){s.size,s.crc^1u}));
+ assert(!file_matches(path,(struct signature){s.size-1,s.crc}));
+ assert(!file_matches(path,(struct signature){s.size+1,s.crc}));
+ puts("Tesla Skin: December artwork preflight, scoped host overlays and failure paths passed");
+}
 int main(void){
+ test_december();
  int q[12]={0},m[28]={0},slow_values[55]={0};
  q[1]=40000;q[2]=-100;
  assert(power_kw((void *)q,(void *)m,(void *)slow_values)==40);

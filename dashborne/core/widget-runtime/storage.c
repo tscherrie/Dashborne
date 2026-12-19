@@ -26,14 +26,21 @@ static int write_ram(int n) {
     if(ok && !rename(LAYOUT_RAM ".next",LAYOUT_RAM))return 0;
     unlink(LAYOUT_RAM ".next");return -1;
 }
-int layout_prepare(void) {
+/* Never reinterpret a 6.11 layout as a December one. Stock Knob has
+   taken the first old custom source ID. Start from the installed layout
+   on first use and retain the older card layout for a rollback. */
+static const char *prefix(int december) {
+    return december?"widgets.december.layout":"vehicle-widget.layout";
+}
+int layout_prepare(int december) {
     if(!config_load())return -1;
     char value[1024],key[80];int n=0;
-    if(config_get("vehicle-widget.layout.bytes",value,sizeof(value))) {
+    snprintf(key,sizeof(key),"%s.bytes",prefix(december));
+    if(config_get(key,value,sizeof(value))) {
         for(int i=0;value[i];++i){if(value[i]<'0'||value[i]>'9'||n>LIMIT/10){config_clear();return -1;}n=n*10+value[i]-'0';}
         if(n<1||n>LIMIT){config_clear();return -1;}
         for(int at=0;at<n;at+=CHUNK) {
-            snprintf(key,sizeof(key),"vehicle-widget.layout.%d",at/CHUNK);
+            snprintf(key,sizeof(key),"%s.%d",prefix(december),at/CHUNK);
             if(!config_get(key,value,sizeof(value))){config_clear();return -1;}
             int count=n-at<CHUNK?n-at:CHUNK,i;
             for(i=0;i<count;++i) {
@@ -45,15 +52,16 @@ int layout_prepare(void) {
     } else n=read_file(LAYOUT_STOCK);
     config_clear();return n>0?write_ram(n):-1;
 }
-int layout_save(void) {
+int layout_save(int december) {
     int n=read_file(LAYOUT_RAM);if(n<0 || !config_load())return -1;
     char value[1024],key[80];const char *hex="0123456789abcdef";int ok=1;
     for(int at=0;at<n && ok;at+=CHUNK) {
         int count=n-at<CHUNK?n-at:CHUNK;
         for(int i=0;i<count;++i){value[i*2]=hex[bytes[at+i]>>4];value[i*2+1]=hex[bytes[at+i]&15];}value[count*2]=0;
-        snprintf(key,sizeof(key),"vehicle-widget.layout.%d",at/CHUNK);ok=config_set(key,value);
+        snprintf(key,sizeof(key),"%s.%d",prefix(december),at/CHUNK);ok=config_set(key,value);
     }
-    snprintf(value,sizeof(value),"%d",n);ok=ok && config_set("vehicle-widget.layout.bytes",value) && config_commit();
+    snprintf(key,sizeof(key),"%s.bytes",prefix(december));
+    snprintf(value,sizeof(value),"%d",n);ok=ok && config_set(key,value) && config_commit();
     config_clear();return ok?0:-1;
 }
 void layout_cleanup(void){unlink(LAYOUT_RAM);unlink(LAYOUT_RAM ".next");}

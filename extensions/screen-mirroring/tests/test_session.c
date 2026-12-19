@@ -1,5 +1,6 @@
 #include <assert.h>
 #include "../session.h"
+#include "../tile_session.h"
 static int airplay,enabled=1,off,type,held,restore_fail,apply_fail,show_fail;
 static int mirror_requests,stock_requests,shown,hidden,play_requests,last_shown_aspect;
 static struct video_status video;
@@ -67,7 +68,7 @@ int main(void) {
     apply_fail=1;assert(session_open(&s)==-1 && !airplay && !held && !s.changed);
     apply_fail=0;enabled=0;assert(session_open(&s)==-1 && !airplay && !held);
     assert(hidden>0);
-    const int widths[]={1920,854,640,270,222};
+    const int widths[]={222,1040,854,640,270,1920};
     for(int i=0;i<MIRROR_ASPECT_COUNT;++i) {
         struct mirror_rect r=aspect_rect(i),p=aspect_physical_rect(i);
         assert(r.width==widths[i] && r.height==480 && r.top==0);
@@ -76,6 +77,27 @@ int main(void) {
         assert(p.left+p.width<=480 && p.top+p.height<=1920);
         assert(aspect_label(i));
     }
-    assert(aspect_rect(-1).width==1920 && aspect_rect(99).width==1920);
+    assert(aspect_rect(-1).width==222 && aspect_rect(99).width==222);
+    assert(aspect_rect(PHONE_PORTRAIT).left==849);
+    assert(aspect_rect(PHONE_LANDSCAPE).left==440);
+    assert(aspect_rect(SCREEN_STRETCH).width==1920);
+    struct tile_session tile={0};struct mirror_rect physical={0};
+    const int box[]={222,64,162,350};
+    assert(tile_bounds(box,&physical));
+    assert(physical.left==66 && physical.top==222 && physical.width==350 && physical.height==162);
+    assert(!tile_bounds((int[]){1,0,162,350},&physical));
+    assert(!tile_bounds((int[]){1800,0,162,350},&physical));
+    assert(!tile_bounds((int[]){0,150,162,350},&physical));
+    enabled=1;type=10;s=(struct mirror_session){.ops=&ops,.protocol=MIRROR_MIRACAST,
+        .aspect=VIDEO_WIDE,.supported=MIRROR_SUPPORT(MIRROR_AIRPLAY)};
+    assert(tile_begin(&tile,&s,&s,box,1)==-1 && !tile.owner);
+    assert(!tile_begin(&tile,&s,&s,box,0) && tile.owner==&s && s.protocol==MIRROR_AIRPLAY);
+    assert(tile_begin(&tile,&s,&video,box,0)==-1 && tile.owner==&s);
+    assert(tile_tick(&tile,&s,&s)==DB_AIRPLAY_WAIT);
+    video.generation++;assert(tile_tick(&tile,&s,&s)==DB_AIRPLAY_VIDEO);
+    assert(tile_release(&tile,&s,&video)==-1 && held);
+    restore_fail=1;assert(tile_release(&tile,&s,&s)==-1 && tile.owner==&s);
+    restore_fail=0;assert(!tile_release(&tile,&s,&s) && !tile.owner && !held && !airplay);
+    assert(s.protocol==MIRROR_MIRACAST && s.aspect==VIDEO_WIDE);
     return 0;
 }

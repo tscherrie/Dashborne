@@ -24,6 +24,28 @@ previews; older ABI 1 descriptors remain supported. Picker rows clear custom
 artwork before being reused for stock widgets. Previews do not start widget
 instances or their update callbacks.
 
+## December dashboard
+
+The adapter for the 10 December 2026 dashboard selects its own picker,
+activity and widget layouts. It requires the recognized dashboard build,
+the expected EasyUI runtime and matching callbacks. Missing dependencies or a
+conflict stop registration. Activation does not change the dashboard in flash.
+
+December adds **Special → Knob**. Its source ID (529) was reserved for a custom
+widget on older builds. To keep the stock Knob and earlier placements separate,
+the December adapter starts with the installed dashboard layout and saves its
+own layout under `widgets.december.layout.*` in `dashborne.conf`. Its source
+mappings use `widgets.december.source.*`. Earlier layouts and mappings remain
+available for a rollback. Add your custom widgets again the first time you use
+this build. The existing card configuration size limit still applies.
+
+December verification covers static ABI checks against the local dashboard and
+EasyUI binaries and host tests with synthetic UI objects. Hardware confirmation
+is outstanding. With the vehicle parked, check that the original Knob still
+opens, that Widget Example can be added, tapped and removed, and that the
+layout survives a restart. Check page swipes, Back, day/night appearance and
+projection before relying on this build.
+
 ## Verification
 
 The size mapping, category lists, descriptor layout, page containers and native

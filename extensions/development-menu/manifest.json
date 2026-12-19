@@ -1,7 +1,7 @@
 {
   "id": "development-menu",
   "title": "Development Menu",
-  "description": "Reveals the stock Development category in Settings without entering a password.",
+  "description": "December build: read-only DASH diagnostics in Extra. Legacy builds: stock Development category.",
   "abi": 1,
-  "sources": ["extension.c"]
+  "sources": ["extension.c", "diagnostics.c"]
 }

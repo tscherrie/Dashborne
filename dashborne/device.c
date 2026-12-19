@@ -109,7 +109,7 @@ static void identify_app(void) {
         if(crc==0x9de99542ul)app_version="6.11.2";
         else if(crc==0xed0e1aa4ul)app_version="6.11.4";
     } else if(n==0 && has_december_menu(size,crc)) {
-        app_version="2026-12-10 (Extra menu)";
+        app_version="2026-12-10 (community)";
         december_menu=1;
     }
 }
@@ -125,8 +125,8 @@ int device_incompatible_bundle(const char *id) {
         {"development-menu",4864,0x0fec9db4ul},
         {"screen-mirroring",22276,0x520c28ebul},
         {"tesla-model",23900,0xa2fb12ddul},
-        {"tesla-skin",393424,0x5dd30397ul},
-        {"widget-example",4800,0x72d54bb6ul}
+        {"tesla-skin",393424,0x5dd30397ul}
+        /* Widget Example only consumes the host widget API. */
     };
     if(!device_extra_layout())return 0;
     for(unsigned i=0;i<sizeof(bundled)/sizeof(bundled[0]);i++) {

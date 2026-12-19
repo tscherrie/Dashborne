@@ -10,7 +10,10 @@ extern char *fgets(char *,int,void *);
 extern int fclose(void *),sscanf(const char *,const char *,...);
 
 #define TIMER 97400
-#define TABLE_WORDS 63
+/* The December activity has a ninth interface and one additional primary
+   callback. The legacy scan stays within its original 63 words. */
+int widget_is_december(void) {return db_december_menu();}
+static int activity_words(void) {return widget_is_december()?69:63;}
 struct bitmap {void *words[6];int initialized;};
 struct hook {int index;void *before,*after;};
 static const struct dashborne_host *host;
@@ -18,7 +21,7 @@ static void *live;
 static void **activity_table;
 static void *hook_page;
 static int hook_protection,installed,hook_count;
-static struct hook hooks[24];
+static struct hook hooks[26];
 static void (*stock_create)(void *),(*stock_pause)(void *),(*stock_resume)(void *);
 static void (*stock_destroy)(void *),(*stock_delete)(void *),(*stock_click)(void *,void *);
 static int (*stock_timer)(void *,int),(*stock_timer_secondary)(void *,int);
@@ -82,13 +85,13 @@ static int fingerprint(const char *path,unsigned int size,unsigned int expected)
 }
 int runtime_live(void){return live!=0;}
 static int add_hook(int index,void *expected,void *replacement,int chained) {
-    if(!expected || hook_count>=24 ||
+    if(!expected || hook_count>=(int)(sizeof(hooks)/sizeof(hooks[0])) ||
        (activity_table[index]!=expected && (!chained || !host->owns_callback || !host->owns_callback(host,activity_table[index]))))return -1;
     hooks[hook_count++]=(struct hook){index,activity_table[index],replacement};return 0;
 }
 static int map_table(void) {
     uintptr address=(uintptr)activity_table&~(uintptr)4095;
-    if((uintptr)(activity_table+TABLE_WORDS)>address+4096)return -1;
+    if((uintptr)(activity_table+activity_words())>address+4096)return -1;
     void *file=fopen("/proc/self/maps","r");if(!file)return -1;
     char line[512],perms[8];unsigned long start,end;int found=0;
     while(fgets(line,sizeof(line),file))if(sscanf(line,"%lx-%lx %4s",&start,&end,perms)==3 && address>=start && address+4096<=end) {
@@ -100,7 +103,7 @@ static int prepare_activity_hooks(void) {
     if(add_hook(2,(void *)stock_destroy,(void *)destroy,1) || add_hook(3,(void *)stock_delete,(void *)deleting,1) ||
        add_hook(4,(void *)stock_click,(void *)clicked,1) || add_hook(6,(void *)stock_create,(void *)created,1) ||
        add_hook(7,(void *)stock_timer,(void *)timer,1) || add_hook(9,(void *)stock_resume,(void *)resume_view,0) ||
-       add_hook(10,(void *)stock_pause,(void *)pause_view,0) || add_hook(24,(void *)stock_timer_secondary,(void *)timer_secondary,1))return -1;
+       add_hook(10,(void *)stock_pause,(void *)pause_view,0) || add_hook(widget_is_december()?25:24,(void *)stock_timer_secondary,(void *)timer_secondary,1))return -1;
     /* Earlier extensions may own teardown as well as create/timer callbacks. */
     *(void **)(&stock_destroy)=hooks[0].before;
     *(void **)(&stock_delete)=hooks[1].before;
@@ -110,13 +113,31 @@ static int prepare_activity_hooks(void) {
     *(void **)(&stock_timer_secondary)=hooks[7].before;
     return 0;
 }
+static int prepare_secondary_hooks(const struct dashborne_host *api) {
+    const int offsets[]={4,24,28,32,36,40,44,48,52};
+    for(int n=0;n<(widget_is_december()?9:8);++n)for(int deleting_flag=0;deleting_flag<2;++deleting_flag) {
+        char symbol[80];snprintf(symbol,sizeof(symbol),"_ZThn%d_N16dash1actActivityD%dEv",offsets[n],deleting_flag?0:1);
+        void *expected=api->resolve(api->official_library,symbol);int found=0;
+        if(!expected)return -1;
+        for(int i=20;i<activity_words();++i)if(activity_table[i]==expected) {
+            if(add_hook(i,expected,deleting_flag?(void *)delete_secondary:(void *)destroy_secondary,0))return -1;
+            ++found;
+        }
+        if(found!=1)return -1;
+    }
+    return 0;
+}
 int runtime_bind(void) {
     if(installed)return 0;
     const struct dashborne_host *api=runtime_host;
     if(!api || api->abi_version!=DASHBORNE_EXTENSION_ABI || api->struct_size<sizeof(*api) || !api->resolve || !api->log || host)return -1;
     host=api;hook_count=0;
-    if(!db_stock_version() ||
-       !fingerprint("/lib/libeasyui.so",826052u,0xece0feecu))return -1;
+    if(!db_stock_version() && !widget_is_december()) {
+        api->log(api,"widgets: unsupported dashboard build");return -1;
+    }
+    if(!fingerprint("/lib/libeasyui.so",826052u,0xece0feecu)) {
+        api->log(api,"widgets: unsupported UI runtime");return -1;
+    }
 #define BIND(v,handle,s) do {*(void **)(&(v))=api->resolve(handle,s);if(!(v)){api->log(api,"widgets: missing " s);return -1;}}while(0)
 #define UI(v,s) BIND(v,api->ui_runtime,s)
 #define APP(v,s) BIND(v,api->official_library,s)
@@ -130,20 +151,16 @@ int runtime_bind(void) {
 #undef APP
 #undef UI
 #undef BIND
-    if(registry_bind(api) || views_bind(api))return -1;
-    if(prepare_activity_hooks())return -1;
-    const int offsets[]={4,24,28,32,36,40,44,48};
-    for(int n=0;n<8;++n)for(int deleting_flag=0;deleting_flag<2;++deleting_flag) {
-        char symbol[80];snprintf(symbol,sizeof(symbol),"_ZThn%d_N16dash1actActivityD%dEv",offsets[n],deleting_flag?0:1);
-        void *expected=api->resolve(api->official_library,symbol);int found=0;
-        if(!expected)return -1;
-        for(int i=20;i<TABLE_WORDS;++i)if(activity_table[i]==expected) {
-            if(add_hook(i,expected,deleting_flag?(void *)delete_secondary:(void *)destroy_secondary,0))return -1;
-            ++found;
-        }
-        if(found!=1)return -1;
+    if(prepare_activity_hooks()) {
+        api->log(api,"widgets: dashboard callback mismatch");return -1;
     }
-    if(map_table() || mprotect(hook_page,4096,hook_protection|2))return -1;
+    if(prepare_secondary_hooks(api)) {
+        api->log(api,"widgets: secondary activity layout mismatch");return -1;
+    }
+    if(map_table())return -1;
+    if(registry_bind(api)){api->log(api,"widgets: picker registration failed");return -1;}
+    if(views_bind(api)){api->log(api,"widgets: view binding failed");return -1;}
+    if(mprotect(hook_page,4096,hook_protection|2))return -1;
     for(int i=0;i<hook_count;++i)activity_table[hooks[i].index]=hooks[i].after;
     installed=1;
     if(mprotect(hook_page,4096,hook_protection))return -1;

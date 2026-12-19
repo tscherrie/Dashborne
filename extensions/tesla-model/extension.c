@@ -21,6 +21,7 @@ static struct bitmap cache[CACHE_SIZE];
 static unsigned long long age;
 static int users,selected_variant;
 static struct tm_pack pack;
+static int schematic;
 static const struct dashborne_host *host;
 static const struct dashborne_widgets *widgets;
 static void (*bitmap_ctor)(void *),(*bitmap_dtor)(void *);
@@ -96,9 +97,13 @@ static void update(struct dashborne_widget_view *v,unsigned long long now) {
     struct tm_reading r;tm_data_read(&r);
     if(tm_step(&s->scene,&r,now))widgets->invalidate(v);
 }
-static unsigned int card_color(void) {
+static unsigned int primary_color(void) {
     const unsigned char *theme=active_theme?active_theme():0;
-    unsigned int primary=theme?*(const unsigned int *)(theme+0x20c):0xffffff;
+    /* The December SideIndicators theme uses the foreground color at 0x224. */
+    return theme?*(const unsigned int *)(theme+(tm_data_december()?0x224:0x20c)):0xffffff;
+}
+static unsigned int card_color(void) {
+    unsigned int primary=primary_color();
     return primary==0xf4f4f4?0x242528:primary==0x171a20?0xffffff:0;
 }
 static unsigned int mix(unsigned int a,unsigned int b,int amount) {
@@ -107,6 +112,7 @@ static unsigned int mix(unsigned int a,unsigned int b,int amount) {
         out|=(((a>>shift&255)*(255-amount)+(b>>shift&255)*amount)/255)<<shift;
     return out;
 }
+#include "schematic.h"
 /* The fingerprinted runtime's extended lock supplies intersections with every
    native clip rectangle. Unlike a raw lock, this preserves clipping during page
    slides and avoids a separate native lock/fill/unlock for each road pixel. */
@@ -170,8 +176,7 @@ static void clear_placeholder(struct dashborne_widget_view *v,void *surface) {
     /* The native 2x2 frame embeds an 80px navigation glyph. Restore its blank
        center before drawing transparent model layers; leave the frame and
        selection outline untouched. All fills use the native page clip. */
-    const unsigned char *theme=active_theme?active_theme():0;
-    unsigned int primary=theme?*(const unsigned int *)(theme+0x20c):0xffffff;
+    unsigned int primary=primary_color();
     int light=(primary&255)<128;
     int cw=v->width-24,ch=v->height-24,side=88;
     if(side>cw)side=cw;if(side>ch)side=ch;
@@ -190,6 +195,10 @@ static void draw(struct dashborne_widget_view *v,void *surface) {
     struct state *s=v->user;if(!s)return;
     int cw=v->width-24,ch=v->height-24;
     if(cw<=0 || ch<=0)return;
+    if(schematic) {
+        /* The opaque roof already covers the centered stock placeholder. */
+        draw_schematic(surface,cw,ch,s->variant,&s->scene);return;
+    }
     /* Both bitmap drawing and the road callback respect the moving native
        clip region. Keep the stock background and rounded frame visible
        through PNG transparency. */
@@ -224,7 +233,7 @@ static void draw(struct dashborne_widget_view *v,void *surface) {
 }
 static void click(struct dashborne_widget_view *v) {
     struct state *s=v->user;if(!s || v->editing)return;
-    selected_variant=(selected_variant+1)%pack.count;
+    selected_variant=(selected_variant+1)%(schematic?FINISH_COUNT:pack.count);
     for(int i=0;i<36;++i)if(states[i].view) {
         states[i].variant=selected_variant;widgets->invalidate(states[i].view);
     }
@@ -247,8 +256,11 @@ static int activate(const struct dashborne_host *api) {
     host=api;widgets=dashborne_widget_api();if(!widgets || tm_data_bind(api))return -1;
     *(void **)(&active_theme)=api->resolve(api->official_library,"_ZN12ThemeManager9getActiveEv");
     if(!active_theme)return -1;
-    if(tm_pack_load(&pack,api->extension_directory)) {
-        api->log(api,"tesla-model: install a model pack in this extension's models directory");return -1;
+    int result=tm_pack_load(&pack,api->extension_directory);
+    schematic=result==TM_PACK_ABSENT;
+    if(schematic)api->log(api,"tesla-model: no model pack, using built-in overhead view");
+    else if(result) {
+        api->log(api,"tesla-model: cannot read model pack or invalid index");return -1;
     }
 #define UI(v,s) do {*(void **)(&(v))=api->resolve(api->ui_runtime,s);if(!(v)){api->log(api,"tesla-model: missing " s);return -1;}}while(0)
     UI(bitmap_size,"_ZNK13BitmapWrapper7getSizeERiS0_");
@@ -261,15 +273,20 @@ static int activate(const struct dashborne_host *api) {
     UI(brush,"SetBrushColor");UI(fill_box,"zk_gdi_fill_box");
     UI(checked_dc,"__zk_check_ecrgn");UI(lock_clips,"zk_gdi_lockex_dc");UI(unlock_dc,"zk_gdi_unlock_dc");
 #undef UI
-    int n=snprintf(preview,sizeof(preview),"../../..%s/models/%s/P_N0.png",api->extension_directory,pack.ids[0]);
-    if(n<0 || (usize)n>=sizeof(preview))return -1;
+    if(!schematic) {
+        int n=snprintf(preview,sizeof(preview),"../../..%s/models/%s/P_N0.png",api->extension_directory,pack.ids[0]);
+        if(n<0 || (usize)n>=sizeof(preview))return -1;
+    }
     static struct dashborne_widget widget={
         .abi_version=DASHBORNE_WIDGET_ABI,.struct_size=sizeof(widget),
         .id="tesla-model",.title="Tesla Model Widget",.description="Animated vehicle state. Tap to change model and color.",
         .sizes=1u<<DBW_2X2,.tab=DBW_SPECIAL,.category=1,
         .create=create,.update=update,.draw=draw,.click=click,.destroy=destroy,.suspend=suspend
     };
-    widget.preview_images[DBW_2X2]=preview;
+    widget.preview_images[DBW_2X2]=schematic?0:preview;
+    widget.description=schematic?"Overhead car with gear and road motion. Tap to change color.":
+        tm_data_december()?"Vehicle animation with gear and road motion. Tap to change model and color.":
+        "Animated vehicle state. Tap to change model and color.";
     return widgets->register_widget(api,&widget);
 }
 static int deactivate(void) {

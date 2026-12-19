@@ -1,11 +1,22 @@
 # Tesla Model Widget
 
-A 2×2 vehicle animation in the stock widget picker, under **Special → Gauges**.
-The tile contains the car and driving animation, with no title or buttons.
-Tap the car to cycle through the installed models and colors. The selection is
-shared by its placements and survives page changes until the dashboard restarts.
+Enable **Tesla Model Widget** in Dashborne and choose **Special → Gauges** in
+the dashboard layout editor. The 2×2 tile works without an external pack.
+The built-in overhead drawing shows the dashboard's gear, with moving road
+marks in Drive and Reverse. A dash in the roof means the gear is unavailable.
+Tap the car to cycle through five paint colors. All placements share that
+choice until the dashboard restarts.
 
-## Install a model pack
+On the **10 December 2026 dashboard**, this widget uses the displayed gear
+and speed only. Speed drives the animation. The widget reads no raw door,
+lamp, turn-signal or side-warning data on that build. It clears the gear and
+motion when disconnected, in demo mode or on an invalid sample. The drawn
+lenses are decorative. Refer to the stock indicators for vehicle status.
+The adapter requires that specific dashboard build, the verified UI runtime
+and a compatible Dashborne widget runtime. It makes no changes to Commander
+subscriptions or vehicle settings.
+
+## Optional animated model pack
 
 Build Dashborne, then prepare the animation files separately:
 
@@ -16,6 +27,9 @@ python3 extensions/tesla-model/import_model.py /path/to/animation-ui /path/to/mo
 Copy the resulting `models` directory into
 `Dashborne/extensions/tesla-model/` on the microSD. Enable **Tesla Model Widget**
 in the boot menu and add it through the dashboard's layout editor.
+The native overhead drawing is selected when `models/index` is absent. The
+loader still rejects unreadable or malformed indexes. With an installed pack,
+tap to cycle through its models and colors.
 
 The importer expects the `gray`, `home`, `black`, `blue` and `red` animation
 directories, with shared road, lamp and direction arrow images in `home`. Gray
@@ -27,7 +41,11 @@ directory with `--model model-id`. Copy its variant folders into the installed
 `models` directory and append their names to `models/index`, one per line.
 The first line must remain `tesla-model-v1`; up to 16 variants are supported.
 
-## Vehicle state
+## Model pack behavior
+
+The panel, lamp and side-warning features below apply only to the earlier
+6.11.2 and 6.11.4 dashboards. The December adapter animates the driving view
+using gear and motion, without guessing panel or indicator states.
 
 Park uses the front three-quarter view. Drive rotates through the overhead view
 to a rear view; Reverse uses the overhead view with reversed road motion.
@@ -79,7 +97,11 @@ Run `sh extensions/tesla-model/test.sh` for the state-machine, parser, telemetry
 and lifecycle tests. They cover all panel combinations, gear changes during
 animation, cropped gear views, direction cues, light/dark backing, missing
 images, model cycling, page reuse and bounded cache cleanup.
-Device checks captured panel animations, Drive/Reverse views, lights and color
+December host checks cover the exact build and near misses, missing getters,
+the PRND legend, out-of-range samples, disconnects and paint changes without
+an asset pack. Device validation of this adapter is pending.
+
+Earlier device checks captured panel animations, Drive/Reverse views, lights and color
 changes, including a color change through the native touch handler. The final
 build completed 60 alternating page changes in one UI process, then returned to
 configuration with the saved layout unchanged. These checks used sample states;

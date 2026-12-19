@@ -31,7 +31,7 @@ static void views_device_probe(unsigned long long now) {
     clear_grid(grid);views_tick(now);
     if(stage==8){runtime_host->log(runtime_host,"widget-check: PASS all 8 native sizes; no saved layout changes");done=1;return;}
     const struct widget_provider *example=0;
-    for(int i=0;i<PROVIDERS;++i)if(providers[i].host && providers[i].source!=FIRST_SOURCE){example=&providers[i];break;}
+    for(int i=0;i<PROVIDERS;++i)if(providers[i].host && providers[i].source!=widget_first_source()){example=&providers[i];break;}
     if(!example){runtime_host->log(runtime_host,"widget-check: FAIL example missing");done=1;return;}
     unsigned short sources[3]={(unsigned short)example->source,0,35};
     const struct widget_geometry *g=&widget_sizes[stage];

@@ -43,8 +43,39 @@ static int owns(const struct dashborne_host *h,const void *p){(void)h;return p==
 static void log_message(const struct dashborne_host *h,const char *s){(void)h;assert(strstr(s,"widgets:"));}
 static void register_tick(void *p,int id,int ms){assert(p==(void *)1 && id==TIMER && ms==16);++registered;}
 static void unregister_tick(void *p,int id){assert(p==(void *)1 && id==TIMER);++unregistered;}
+/* The extra December interface shifts the secondary timer from 24 to 25
+   and adds two more cleanup callbacks. Use distinct synthetic callback
+   addresses so the uniqueness and rollback guards can be exercised. */
+static int token[18];
+static void *resolve_cleanup(void *lib,const char *name) {
+    (void)lib;
+    int adjustment,variant;
+    if(sscanf(name,"_ZThn%d_N16dash1actActivityD%dEv",&adjustment,&variant)!=2)return 0;
+    int pair=adjustment==4?0:1+(adjustment-24)/4;
+    if(pair<0 || pair>=9 || variant<0 || variant>1)return 0;
+    return &token[pair*2+1-variant];
+}
+static void check_secondary(const struct dashborne_host *api,int december) {
+    db_stock_december_menu=december;
+    const int secondary[]={23,28,35,40,46,51,56,61,66};
+    for(int i=20;i<69;++i)native_activity[i]=NULL;
+    for(int i=0;i<(december?9:8);++i) {
+        const int index=secondary[i]-(december?0:1);
+        native_activity[index]=&token[2*i];native_activity[index+1]=&token[2*i+1];
+    }
+    native_activity[december?25:24]=(void *)original_timer;
+    native_activity[2]=(void *)original_destroy;native_activity[3]=(void *)original_destroy;
+    hook_count=0;assert(!prepare_activity_hooks() && hooks[7].index==(december?25:24));
+    assert(!prepare_secondary_hooks(api) && hook_count==(december?26:24));
+    hook_count=8;
+    native_activity[secondary[0]-(december?0:1)]=NULL;
+    assert(prepare_secondary_hooks(api)==-1);
+    native_activity[secondary[0]-(december?0:1)]=&token[0];
+    native_activity[20]=&token[0];hook_count=8;
+    assert(prepare_secondary_hooks(api)==-1);
+}
 int main(void) {
-    const struct dashborne_host h={.log=log_message,.owns_callback=owns};host=&h;
+    const struct dashborne_host h={.log=log_message,.owns_callback=owns,.resolve=resolve_cleanup};host=&h;
     stock_create=original_created;stock_click=original_click;stock_timer=stock_timer_secondary=original_timer;
     stock_pause=original_pause;stock_resume=original_resume;stock_destroy=stock_delete=original_destroy;
     register_timer=register_tick;unregister_timer=unregister_tick;
@@ -87,5 +118,7 @@ int main(void) {
     host=&h;hook_count=0;stock_destroy=stock_delete=original_destroy;
     native_activity[2]=(void *)original_click; /* Unowned code is still rejected. */
     assert(prepare_activity_hooks()==-1 && !hook_count);
+    check_secondary(&h,0);assert(!widget_is_december() && activity_words()==63);
+    check_secondary(&h,1);assert(widget_is_december() && activity_words()==69);
     puts("Widget runtime: native callback delegation, pause/resume, live-unload refusal, hook conflicts and cleanup retries passed");
 }

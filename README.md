@@ -8,11 +8,11 @@
 # Dashborne
 
 > [!NOTE]
-> The `compatibility/extra-menu` branch adds an Extra menu layout and a matching
-> Better Display Controls build for the dashboard dated 10 December 2026.
-> The upstream 0.1.3 download does not include these changes. The remaining
-> bundled plugins and Developer Mode need independent compatibility work.
-> See [bench testing and limitations](dashborne/core/extra-menu/README.md#december-dashboard).
+> This experimental branch targets the dashboard built on **10 December 2026**.
+> The Extra menu, Better Display Controls entry and fullscreen AirPlay playback
+> were observed on one unit. The new phone proportions, tile and other extension
+> changes still need hardware checks. See [December setup](docs/december.md).
+> Use the matching card build. The upstream 0.1.3 release predates these changes.
 
 Dashborne is an ADB enabler, extension loader, and app loader for the S3XY DASH's
 official Linux-based OS. It gives users the tools to modify every aspect of the
@@ -122,13 +122,15 @@ entries to the floating Extra menu or build custom widgets for the stock widget 
 
 ![Tesla-themed dashboard with animated doors, forward and reverse transitions, and the stock widget editor on the S3XY DASH](docs/images/tesla-dashboard.gif)
 
-| Name | Description | OS Version |
+| Extension | December dashboard | Earlier profiles |
 | --- | --- | --- |
-| [Better Display Controls](extensions/better-display-controls) | Direct brightness and black-level controls with scheduled day/night profiles - create display profile that matches your center screen. | 6.11.4 |
-| [Tesla Skin](extensions/tesla-skin) | Theming framework with Tesla-style light/dark palettes, image replacements and control overrides. | 6.11.4 |
-| [Development Menu](extensions/development-menu) | Opens the hidden stock Settings category without a password. | 6.11.2, 6.11.4 |
-| [Tesla Model Widget](extensions/tesla-model) | A 2×2 animated car-state widget with tap-to-change model variants. Requires a separately installed model pack. | 6.11.2, 6.11.4 |
-| [Screen Mirroring](extensions/screen-mirroring) | AirPlay and experimental Miracast in a shared viewer with aspect controls; Back restores CarPlay/Android Auto. | 6.11.2, 6.11.4 |
+| [Better Display Controls](extensions/better-display-controls) | Day and night controls in Extra | 6.11.4 |
+| [Tesla Skin](extensions/tesla-skin) | Light and dark card, clock and media artwork | Full 6.11.4 theme |
+| [Development Menu](extensions/development-menu) | Read-only DASH diagnostics in Extra. Protected Settings remain unchanged. | 6.11.2, 6.11.4 |
+| [Tesla Model](extensions/tesla-model) | 2×2 gear and motion widget with an optional artwork pack | 6.11.2, 6.11.4 |
+| [Screen Mirroring](extensions/screen-mirroring) | AirPlay with phone fit controls and experimental Miracast | 6.11.2, 6.11.4 |
+| [AirPlay Tile](extensions/airplay-tile) | Optional in-grid AirPlay using Screen Mirroring | Requires the updated widget runtime |
+| [Widget Example](extensions/widget-example) | Tap counter and widget template | 6.11.2, 6.11.4 |
 
 Version targets refer to the stock DASH application version.
 

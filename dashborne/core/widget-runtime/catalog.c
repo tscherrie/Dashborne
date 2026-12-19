@@ -21,25 +21,26 @@ static int valid_id(const char *s) {
 static unsigned int identity(const char *id) {
     /* Preserve the original car's saved source; other IDs never move when
        registration order changes or an extension is temporarily disabled. */
-    if(!strcmp(id,"vehicle-widget"))return FIRST_SOURCE;
+    unsigned int first=widget_first_source();
+    if(!strcmp(id,"vehicle-widget"))return first;
+    const char *source_key=widget_is_december()?"widgets.december.source.%u":"widgets.source.%u";
     if(!config_load())return 0;
     char key[64],value[1024];unsigned int empty=0,result=0;
-    for(unsigned int n=FIRST_SOURCE+1;n<=LAST_SOURCE;++n) {
-        snprintf(key,sizeof(key),"widgets.source.%u",n);
+    for(unsigned int n=first+1;n<=LAST_SOURCE;++n) {
+        snprintf(key,sizeof(key),source_key,n);
         if(config_get(key,value,sizeof(value))) {if(!strcmp(value,id)){result=n;break;}}
         else if(!empty)empty=n;
     }
     if(!result && empty) {
-        snprintf(key,sizeof(key),"widgets.source.%u",empty);
+        snprintf(key,sizeof(key),source_key,empty);
         if(config_set(key,id)&&config_commit())result=empty;
     }
     config_clear();return result;
 }
 static int register_widget(const struct dashborne_host *h,const struct dashborne_widget *w) {
-    static const unsigned int categories[]={4,12,9};
     if(!runtime_host || runtime_live() || !h || !w || w->abi_version!=1 || w->struct_size<DASHBORNE_WIDGET_V1_SIZE ||
        !valid_id(w->id) || !w->title || !*w->title || strlen(w->title)>63 || !w->description ||
-       strlen(w->description)>127 || !w->sizes || (w->sizes&~DBW_ALL_SIZES) || w->tab>2 || w->category>=categories[w->tab])return -1;
+       strlen(w->description)>127 || !w->sizes || (w->sizes&~DBW_ALL_SIZES) || w->tab>2 || w->category>=widget_categories((int)w->tab))return -1;
     int slot=-1;
     for(int i=0;i<PROVIDERS;++i) {
         if(providers[i].host && (providers[i].host==h || !strcmp(providers[i].widget->id,w->id)))return -1;

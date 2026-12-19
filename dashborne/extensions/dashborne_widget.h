@@ -12,6 +12,14 @@ struct dashborne_widget_view {
     int width, height, editing, visible;
     void *window, *canvas, *title, *value, *status, *action;
     void *user;
+    /* Optional UI-thread callbacks. Check struct_size and both pointers first.
+       The rectangle is absolute logical x, y, width, height on the 1920x480
+       dashboard. get returns 1 only for a fully visible, active two-row tile.
+       set opens a transparent area inside that rectangle, or closes it for
+       NULL. Invalid requests close the area and return 0. The provider owns
+       the video plane and must stop it on loss of visibility or suspension. */
+    int (*get_video_rect)(struct dashborne_widget_view *, int out_xywh[4]);
+    int (*set_video_rect)(struct dashborne_widget_view *, const int *absolute_xywh);
 };
 struct dashborne_widget {
     unsigned int abi_version, struct_size;

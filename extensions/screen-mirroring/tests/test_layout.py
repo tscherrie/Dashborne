@@ -24,6 +24,7 @@ chooser=s['window__selector']
 assert chooser['button__AirPlay']['selected']
 assert not chooser['button__Miracast'].get('selected')
 assert chooser['button__start']['text']=='Start mirroring'
+assert chooser['button__fit']['text']=='iPhone portrait' and chooser['button__fit']['touchable']
 ids=set()
 def check(node,parent):
     if not isinstance(node,dict):return

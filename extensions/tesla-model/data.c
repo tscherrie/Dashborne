@@ -6,6 +6,9 @@ static const volatile unsigned char *medium,*slow,*paired,*demo;
 static const volatile unsigned short *flags;
 static int (*connected_to)(const void *),(*speed)(void);
 static void *(*blinkers)(void);
+static int (*gear_index)(void);
+static const unsigned char *gear_legend;
+int tm_data_december(void) {return gear_index!=0;}
 static int word(const volatile unsigned char *p,unsigned int offset) {
     return *(const volatile int *)(p+offset);
 }
@@ -19,17 +22,29 @@ static int fingerprint(const char *path,unsigned int size,unsigned int expected)
     close(fd);return n==0 && total==size && crc==expected;
 }
 int tm_data_bind(const struct dashborne_host *h) {
-    if(!db_stock_version() ||
+    gear_index=0;gear_legend=0;medium=slow=0;blinkers=0;
+    if((!db_stock_version() && !db_december_menu()) ||
        !fingerprint("/lib/libeasyui.so",826052,0xece0feec)) {
         h->log(h,"tesla-model: unsupported app/runtime; vehicle offsets were not read");return -1;
     }
 #define BIND(v,s) do {*(void **)(&(v))=h->resolve(h->official_library,s);if(!(v)){h->log(h,"tesla-model: missing " s);return -1;}}while(0)
-    BIND(medium,"mediumData");BIND(slow,"slowData");
     BIND(paired,"_ZN10InitSystem21commander_paired_addrB5cxx11E");
     BIND(flags,"_ZN10InitSystem13status_flags_E");
     BIND(demo,"_ZN13WdgDataSource16DEMO_MODE_ACTIVEE");
     BIND(connected_to,"_ZN10InitSystem13isConnectedToERKNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEEE");
-    BIND(speed,"_ZN14SideIndicators8getSpeedEv");BIND(blinkers,"_ZN8Blinkers8instanceEv");
+    BIND(speed,"_ZN14SideIndicators8getSpeedEv");
+    if(db_december_menu()) {
+        /* Use the dashboard's displayed gear and speed, without subscribing to
+           Commander data or reading the older builds' packet layouts. */
+        BIND(gear_legend,"_ZN14SideIndicators5gearsE");
+        if(gear_legend[0]!='P' || gear_legend[1]!='R' || gear_legend[2]!='N' || gear_legend[3]!='D') {
+            h->log(h,"tesla-model: unexpected dashboard gear legend");return -1;
+        }
+        BIND(gear_index,"_ZN14SideIndicators12getGearIndexEv");
+        h->log(h,"tesla-model: dashboard gear and movement only");
+    } else {
+        BIND(medium,"mediumData");BIND(slow,"slowData");BIND(blinkers,"_ZN8Blinkers8instanceEv");
+    }
 #undef BIND
     return 0;
 }
@@ -45,6 +60,14 @@ void tm_data_read(struct tm_reading *r) {
     *r=(struct tm_reading){0};
     r->connected=!*demo && word(paired,4)>0 && connected_to((const void *)paired) && !(*flags&0x30);
     if(!r->connected)return;
+    if(gear_index) {
+        /* No arrow or motion when the dashboard reports an invalid sample.
+           Door, light, turn signal and side-warning fields remain unknown. */
+        int index=gear_index(),velocity=speed();
+        if(index<0 || index>=4 || velocity<0 || velocity>400) {*r=(struct tm_reading){0};return;}
+        static const int gears[]={TM_PARK,TM_REVERSE,TM_NEUTRAL,TM_DRIVE};
+        r->gear=gears[index];r->speed=velocity;return;
+    }
     r->gear=word(medium,0);r->speed=speed();tm_decode_panels(r,slow);
     const volatile unsigned char *b=blinkers();
     /* The stock output is G/R for an illuminated turn signal, O for a

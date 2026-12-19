@@ -1,8 +1,10 @@
 #include <assert.h>
+static int december;
+int widget_is_december(void){return december;}
 #include <stdio.h>
 #include <string.h>
 #include "../catalog.c"
-static char saved[LAST_SOURCE-FIRST_SOURCE][64];
+static char saved[2][LAST_SOURCE-FIRST_SOURCE][64];
 static int live,bind_fail,write_fail,published,removed,unbinds;
 int runtime_live(void){return live;}
 int runtime_bind(void){return bind_fail;}
@@ -11,8 +13,20 @@ int registry_publish(unsigned int source,const struct dashborne_widget *w){asser
 void views_text(void *c,const char *s){(void)c;(void)s;}
 void views_invalidate(struct dashborne_widget_view *v){(void)v;}
 int config_load(void){return 1;}
-int config_get(const char *key,char *out,unsigned int n){unsigned int source;assert(sscanf(key,"widgets.source.%u",&source)==1);source-=FIRST_SOURCE+1;assert(source<sizeof(saved)/sizeof(saved[0]));if(!saved[source][0])return 0;snprintf(out,n,"%s",saved[source]);return 1;}
-int config_set(const char *key,const char *value){unsigned int source;assert(sscanf(key,"widgets.source.%u",&source)==1);if(write_fail)return 0;snprintf(saved[source-FIRST_SOURCE-1],64,"%s",value);return 1;}
+static char *source_slot(const char *key) {
+    unsigned int source;
+    assert(sscanf(key,december?"widgets.december.source.%u":"widgets.source.%u",&source)==1);
+    assert(source>widget_first_source() && source<=LAST_SOURCE);
+    return saved[december][source-widget_first_source()-1];
+}
+int config_get(const char *key,char *out,unsigned int n) {
+    const char *slot=source_slot(key);if(!*slot)return 0;
+    snprintf(out,n,"%s",slot);return 1;
+}
+int config_set(const char *key,const char *value) {
+    if(write_fail)return 0;
+    snprintf(source_slot(key),64,"%s",value);return 1;
+}
 int config_commit(void){return !write_fail;}
 void config_clear(void){}
 int main(void) {
@@ -37,6 +51,17 @@ int main(void) {
     w.category=0;w.sizes=256;assert(register_widget(&a,&w)==-1);w.sizes=0;assert(register_widget(&a,&w)==-1);w.sizes=255;
     w.id="../escape";assert(register_widget(&a,&w)==-1);w.id="new";write_fail=1;assert(register_widget(&a,&w)==-1);write_fail=0;
     bind_fail=1;assert(register_widget(&a,&w)==-1);bind_fail=0;
-    assert(!core_widgets_stop());
-    puts("Widget catalog: stable IDs across ordering/disable, legacy car, duplicate ownership, 25 categories, invalid metadata and failures passed");
+    w.tab=2;w.category=9;assert(register_widget(&a,&w)==-1);
+    december=1;
+    assert(widget_first_source()==0x212 && widget_categories(2)==10);
+    assert(!register_widget(&a,&w) && providers[0].source==0x213);
+    assert(!register_widget(&car,&old) && provider_for(0x212) && !provider_for(0x211));
+    assert(!unregister_widget(&a) && !unregister_widget(&car));
+    w.category=10;assert(register_widget(&a,&w)==-1);
+    assert(!strcmp(saved[0][0],"one") && !strcmp(saved[1][0],"new"));
+    december=0;
+    assert(!register_widget(&b,&other) && provider_for(second)->host==&b);
+    assert(!unregister_widget(&b));
+    assert(published==removed && !core_widgets_stop());
+    puts("Widget catalog: stable IDs across ordering/disable, legacy car, duplicate ownership, 25/26 categories, December Knob separation, invalid metadata and failures passed");
 }

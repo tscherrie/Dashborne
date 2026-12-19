@@ -13,16 +13,22 @@ aspect controls. Back returns to Extra and requests CarPlay/Android Auto again.
    Control Center's Screen Mirroring list. For Miracast, use your sender's
    Wireless Display or Miracast control. The DASH switches to Wi-Fi Direct;
    joining its usual hotspot is not the connection step for this mode.
-5. Use the upper-left aspect icon to cycle through Full width, 16:9, 4:3,
-   9:16, and 9:19.5. Each preset uses the full 480-pixel height. A brief hint
-   identifies the selected ratio.
+5. AirPlay starts in **iPhone portrait**. Tap the fit button on the selector
+   or the upper-left icon during playback. One tap advances to **iPhone
+   landscape**, then **16:9 video**, **4:3 video**, **9:16 video**, and finally
+   **Stretch to fill**. Miracast starts in 16:9. The two selections are separate
+   and retained while the plugin stays loaded. No reconnection is needed.
 6. Tap the lower-right back arrow to restore stock projection and return to Extra.
    To change protocols, reopen Screen Mirroring.
 
-Only one receiver runs at a time. Opening the selector does not change projection.
-AirPlay is selected each time the selector opens. The aspect preset lasts until
-the plugin reloads; it can change during playback without reconnecting. Source
-aspect detection is not implemented.
+The dashboard receives a fixed AirPlay frame of 1888×384 even when the
+phone is upright. The two phone presets fit a 1290×2796 display into the
+1920×480 panel at 222×480 or 1040×480. Correct fitting leaves unused space
+on both sides. It cannot force a portrait-only app to render a landscape UI.
+Select a preset that matches what the phone is sending. Opening the selector
+does not change projection. Only one receiver can run at a time.
+
+To keep the surrounding instruments visible, use [AirPlay Tile](../airplay-tile).
 
 The upper-right retry arrow appears while disconnected. Network transitions have
 a 30-second timeout. Back waits for the hotspot to return after Miracast before
@@ -37,7 +43,7 @@ are not provided.
 
 ## Implementation
 
-The supported installed apps are **6.11.2 and 6.11.4**. Full-file fingerprints, exported
+The receiver has separate profiles for **6.11.2**, **6.11.4** and the **10 December 2026** build. Full-file fingerprints, exported
 function addresses, and original instruction checks guard the runtime changes.
 Miracast adds checks for the Wi-Fi Display receiver and P2P service.
 
@@ -79,6 +85,11 @@ changes, resize failures, reconnects, and rotated display coordinates.
 AirPlay playback and Back restoring CarPlay/Android Auto were confirmed on the
 DASH before adding the selector. The combined build still needs hardware testing:
 Miracast discovery, pairing, video, audio, and repeated switching are unverified.
+
+For the 10 December profile, the app, EasyUI, projection libraries, receiver
+programs and display API were checked against a unit on the bench. The first bench build displayed an iPhone home screen over AirPlay.
+The revised fit controls, audio, restoration and Miracast still need hardware checks.
+Use an unprotected personal video for the playback check.
 
 On 6.11.4, activation, the receiver selector and return to Extra were checked
 on the device. Phone-to-receiver playback still needs a check on this version.

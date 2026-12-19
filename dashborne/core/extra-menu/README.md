@@ -28,12 +28,11 @@ required callback still has to match. The existing 6.11.x checks remain in
 place for other modules. System firmware 2.6.2 and UI runtime 2.5.0 alone do
 not identify the dashboard application.
 
-When this dashboard is detected, the Extensions page marks incompatible
-stock 0.1.3 binaries unavailable and keeps their saved choices. A replacement
-binary goes through its own compatibility checks. Use the rebuilt display
-extension with the rebuilt loader. Screen Mirroring, Development Menu, Tesla
-Skin, Tesla Model and Widget Example from upstream 0.1.3 remain unsupported
-on this build. Developer Mode and the updater retain their original guards.
+The Extensions page preserves saved choices when it detects a known
+incompatible 0.1.3 binary. Use the rebuilt extensions together with the matching
+loader. Widget Example consumes the host widget API and can use the updated
+adapter directly. Developer Mode and the updater retain their original guards.
+See [December setup and checks](../../../docs/december.md).
 
 Test on the bench with Developer Mode off. Enable Better Display Controls,
 continue booting, touch the dashboard and open Extra. Check the menu entry,
@@ -48,7 +47,7 @@ compatibility checks and rollback behavior remain enabled.
 
 For a bench test, let the dashboard finish booting, power off, and read the last
 session in `Dashborne/loader.log` on the card. No developer connection is needed.
-Look for `compat: Extra menu 2` after the last `startup`, then the
+Look for `compat: December extensions 3` after the last `startup`, then the
 first `extension: extra-menu:` line. The loader reports which check failed and
 returns to the stock UI. On a core failure the `compat: dashboard=` line reports
 the recognized dashboard build, the complete app file's size and CRC32 when

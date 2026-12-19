@@ -22,9 +22,12 @@ static int writable_data(uintptr address) {
     }
     fclose(f);return valid;
 }
+extern int diagnostics_start(const struct dashborne_host *);
+extern int diagnostics_stop(void);
 static int activate(const struct dashborne_host *host) {
     if(!host || host->abi_version!=DASHBORNE_EXTENSION_ABI ||
        host->struct_size<sizeof(*host) || !host->resolve || !host->log || category_count)return -1;
+    if(db_december_menu())return diagnostics_start(host);
     if(!db_stock_version()) {
         host->log(host,"development-menu: unsupported stock app fingerprint");return -1;
     }
@@ -41,6 +44,7 @@ static int activate(const struct dashborne_host *host) {
     return 0;
 }
 static int deactivate(void) {
+    if(db_stock_december_menu)return diagnostics_stop();
     if(category_count) {
         if(*category_count==6)*category_count=previous_count;
         category_count=0;previous_count=0;

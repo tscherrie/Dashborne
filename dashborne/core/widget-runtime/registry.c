@@ -46,17 +46,18 @@ unsigned int registry_source(const void *w) {
     uintptr a=(uintptr)begin,b=(uintptr)end;
     if(!a || b<a || b-a<2 || b-a>8 || ((a|b)&1))return 0;
     unsigned int source=short_at(begin);
-    return source>=FIRST_SOURCE && source<=LAST_SOURCE?source:0;
+    return source>=widget_first_source() && source<=LAST_SOURCE?source:0;
 }
 int registry_publish(unsigned int source,const struct dashborne_widget *w) {
-    if(source<FIRST_SOURCE || source>LAST_SOURCE)return -1;
+    if(source<widget_first_source() || source>LAST_SOURCE)return -1;
     uintptr *d=catalog[source&255];
     d[0]=d[1]=(uintptr)(w?w->title:"Unavailable widget");
     d[17]=(uintptr)(w?w->description:"Enable its extension to restore this widget.");return 0;
 }
 static void prepare_catalog(const uintptr *stock,void *refresh) {
-    for(unsigned int i=0;i<17*18;++i)((uintptr *)catalog)[i]=stock[i];
-    for(unsigned int n=17;n<256;++n) {
+    const unsigned int count=widget_first_source()&255;
+    for(unsigned int i=0;i<count*18;++i)((uintptr *)catalog)[i]=stock[i];
+    for(unsigned int n=count;n<256;++n) {
         uintptr *d=catalog[n];
         for(unsigned int i=0;i<18;++i)d[i]=stock[18+i];
         d[2]=d[3]=(uintptr)"";d[15]=(uintptr)refresh;d[16]=0;
@@ -68,12 +69,14 @@ static int list_tab(void *list) {
 }
 static int stock_count(int t) {
     if(t<0 || t>2)return 0;
-    const unsigned int offsets[]={0x3598e0,0x359850,0x3597e4},counts[]={4,12,9};
-    int c=category[t];if(c<0 || (unsigned int)c>=counts[t])return 0;
+    const unsigned int classic[]={0x3598e0,0x359850,0x336e78};
+    const unsigned int december[]={0x343a6c,0x3439dc,0x3235d8};
+    const unsigned int *offsets=widget_is_december()?december:classic;
+    int c=category[t];if(c<0 || (unsigned int)c>=widget_categories(t))return 0;
     unsigned int n;
     /* Special rows are presentation templates, not the category's source IDs:
        Trip has six sources but one row; Navigation has one source but two rows. */
-    memcpy(&n,base+(t==2?0x336e78+c*8:offsets[t]+c*12+8),4);
+    memcpy(&n,base+offsets[t]+(t==2?c*8:c*12+8),4);
     return n<=64?(int)n:0;
 }
 static const struct widget_provider *row_provider(int t,int row,int *size) {
@@ -102,18 +105,19 @@ static int item_count(void *list) {
    globals; Special also positions its list. Borrow a live control for that
    position call, then restore every field before returning to the event loop. */
 int registry_device_probe(void *control) {
-    int *tab=(int *)(base+0x3593c0),saved_tab=*tab,saved_category[3];
-    void *saved_list=pointer(base+0x35ee10);
+    int *tab=(int *)(base+(widget_is_december()?0x343410:0x3593c0)),saved_tab=*tab,saved_category[3];
+    unsigned char *list_slot=base+(widget_is_december()?0x3493f8:0x35ee10);
+    void *saved_list=pointer(list_slot);
     memcpy(saved_category,category,sizeof(saved_category));
-    memcpy(base+0x35ee10,&control,sizeof(control));
-    const int counts[]={4,12,9};int ok=1,checked=0;
+    memcpy(list_slot,&control,sizeof(control));
+    int ok=1,checked=0;
     struct widget_provider *provider=0;
-    for(int i=0;i<PROVIDERS;++i)if(providers[i].host && providers[i].source!=FIRST_SOURCE){provider=&providers[i];break;}
+    for(int i=0;i<PROVIDERS;++i)if(providers[i].host && providers[i].source!=widget_first_source()){provider=&providers[i];break;}
     const struct dashborne_widget *saved_widget=provider?provider->widget:0;
     struct dashborne_widget definition={0};
     if(saved_widget){memcpy(&definition,saved_widget,saved_widget->struct_size<sizeof(definition)?saved_widget->struct_size:sizeof(definition));definition.sizes=DBW_ALL_SIZES;provider->widget=&definition;}
     else ok=0;
-    for(int t=0;ok && t<3;++t)for(int c=0;ok && c<counts[t];++c) {
+    for(int t=0;ok && t<3;++t)for(int c=0;ok && c<(int)widget_categories(t);++c) {
         *tab=t;category[t]=c;definition.tab=(unsigned int)t;definition.category=(unsigned int)c;
         int native=original_count[t](control),expected=stock_count(t);
         if(native!=expected){ok=0;break;}
@@ -131,14 +135,14 @@ int registry_device_probe(void *control) {
     }
     if(provider)provider->widget=saved_widget;
     *tab=saved_tab;memcpy(category,saved_category,sizeof(saved_category));
-    memcpy(base+0x35ee10,&saved_list,sizeof(saved_list));
+    memcpy(list_slot,&saved_list,sizeof(saved_list));
     char message[128];snprintf(message,sizeof(message),"widget-check: %s native picker counts and eight sizes in %d categories",ok?"PASS":"FAIL",checked);
     api->log(api,message);return ok;
 }
 #endif
 static int candidate(struct layout *out,int size) {
     if(size<0 || size>=DBW_SIZE_COUNT)return 0;
-    void *edit=*caller;if(!edit || !intent[0] || intent[0]>25)return 0;
+    void *edit=*caller;if(!edit || !intent[0] || intent[0]>(widget_is_december()?26:25))return 0;
     void *grid=active_grid(book());if(!grid || pointer((unsigned char *)edit+48)!=grid)return 0;
     int x,y;memcpy(&x,intent+4,4);memcpy(&y,intent+8,4);
     if(x<0 || x>5 || y<0 || y>1)return 0;
@@ -226,15 +230,15 @@ static void item_click(void *list,int row,int child) {
 static void resume_picker(void *self) {
     /* Re-editing a car opens the picker, not the native gauge's data editor. */
     unsigned short id=short_at(intent+36),source=short_at(intent+38),none=65535;
-    if(source>=FIRST_SOURCE && source<=LAST_SOURCE)memcpy(intent+36,&none,2);
+    if(source>=widget_first_source() && source<=LAST_SOURCE)memcpy(intent+36,&none,2);
     picker_resume(self);
-    if(source>=FIRST_SOURCE && source<=LAST_SOURCE)memcpy(intent+36,&id,2);
+    if(source>=widget_first_source() && source<=LAST_SOURCE)memcpy(intent+36,&id,2);
 }
 static int write_layout(const char *path,const void *json) {
     if(strcmp(path,WIDGET_LAYOUT_RAM))return json_write(path,json);
     if(__sync_lock_test_and_set(&persistence_busy,1))return 0;
     int ok=json_write(path,json);
-    if(ok && layout_save()) {api->log(api,"widgets: layout could not be saved to dashborne.conf");ok=0;}
+    if(ok && layout_save(widget_is_december())) {api->log(api,"widgets: layout could not be saved to dashborne.conf");ok=0;}
     __sync_lock_release(&persistence_busy);return ok;
 }
 static int edit(void *at,const void *before,const void *after,unsigned int size) {
@@ -251,7 +255,9 @@ int registry_bind(const struct dashborne_host *h) {
 #define UI(v,s) BIND(v,h->ui_runtime,s)
     void *symbol=h->resolve(h->official_library,"_ZN7WdgList7getItemE9WdgType_tt");
     struct image_info image;
-    if(!symbol || !dladdr(symbol,&image) || (uintptr)symbol!=(uintptr)image.base+DB_STOCK_OFFSET(0xda1c8,0xe670c))return -1;
+    const int december=widget_is_december();
+    const unsigned int lookup=december?0x1318a0:DB_STOCK_OFFSET(0xda1c8,0xe670c);
+    if(!symbol || !dladdr(symbol,&image) || (uintptr)symbol!=(uintptr)image.base+lookup)return -1;
     base=image.base;
     APP(stock_special,"_ZN7WdgList7specialE");
     APP(active_grid,"_ZNK10WidgetBook13getActiveGridEv");APP(book,"_ZN10WidgetBook8instanceEv");
@@ -269,26 +275,52 @@ int registry_bind(const struct dashborne_host *h) {
 #undef APP
 #undef UI
 #undef BIND
-    if(sizeof(void *)!=4 || stock_special!=base+DB_STOCK_OFFSET(0x34e2c4,0x34e2f0))return -1;
+    if(sizeof(void *)!=4 || stock_special!=base+(december?0x3382a4:DB_STOCK_OFFSET(0x34e2c4,0x34e2f0)))return -1;
+    if(december) {
+        const unsigned int *count=h->resolve(h->official_library,"_ZN7WdgList13SPECIAL_COUNTE");
+        const unsigned int *categories=h->resolve(h->official_library,"_ZN7WdgList22SPECIAL_CATEGORY_COUNTE");
+        if(!count || *count!=18 || !categories || *categories!=10 ||
+           h->resolve(h->official_library,"_ZN7WdgList15StatsCategoriesE")!=base+0x343a6c ||
+           h->resolve(h->official_library,"_ZN7WdgList17ActionsCategoriesE")!=base+0x3439dc ||
+           h->resolve(h->official_library,"_ZN7WdgList17SpecialCategoriesE")!=base+0x343964 ||
+           h->resolve(h->official_library,"_ZTV18widgetEditActivity")!=base+0x33b2d8)return -1;
+    }
     void *refresh=h->resolve(h->official_library,"_Z13getStat_VideoR11IWidgetBasei");
     if(!refresh)return -1;
     prepare_catalog(stock_special,refresh);
-    category=(int *)(base+0x35ee00);intent=base+0x35f070;caller=(void **)(base+0x35efc8);
-    const unsigned int tables[]={0x336df0,0x336de0,0x336dd0};
+    category=(int *)(base+(december?0x3492d0:0x35ee00));
+    intent=base+(december?0x3494b8:0x35f070);
+    caller=(void **)(base+(december?0x3494b4:0x35efc8));
+    const unsigned int old_tables[]={0x336df0,0x336de0,0x336dd0};
+    const unsigned int new_tables[]={0x323550,0x323540,0x323530};
+    const unsigned int *tables=december?new_tables:old_tables;
+    /* These three private picker rows are not exported. Verify their IDs and
+       all nine original callbacks before registering any additional rows. */
+    const unsigned int expected[3][3]={
+        {0x145994,0x14a58c,0x14c808},{0x1459d4,0x14a4a8,0x14c694},{0x146064,0x1460e4,0x14c36c}
+    };
     for(int t=0;t<3;++t) {
         unsigned char *d=base+tables[t];
+        if(december) {
+            unsigned int id;memcpy(&id,d,4);
+            if(id!=80002u+(unsigned int)t)return -1;
+            for(int i=0;i<3;++i)if(pointer(d+4+i*4)!=base+expected[t][i])return -1;
+        }
         original_count[t]=pointer(d+4);original_data[t]=pointer(d+8);original_click[t]=pointer(d+12);
         if(word(tables[t]+4,(uintptr)original_count[t],(uintptr)item_count) ||
            word(tables[t]+8,(uintptr)original_data[t],(uintptr)item_data) ||
            word(tables[t]+12,(uintptr)original_click[t],(uintptr)item_click))return -1;
     }
     /* RTLD_LAZY may leave this import pointing at the image's PLT resolver. */
-    void *write_slot=pointer(base+0x358378);
-    if(write_slot!=(void *)json_write && write_slot!=base+DB_STOCK_OFFSET(0x97b78,0x97ba8))return -1;
-    if(word(0x358c44,(uintptr)stock_special,(uintptr)catalog) ||
-       word(DB_STOCK_OFFSET(0xda218,0xe675c),0xe3510010u,0xe35100ffu) ||
-       word(0x358378,(uintptr)write_slot,(uintptr)write_layout) ||
-       word(0x3507bc,(uintptr)picker_resume,(uintptr)resume_picker))return -1;
+    const unsigned int writer=december?0x34236c:0x358378;
+    void *write_slot=pointer(base+writer);
+    if(write_slot!=(void *)json_write && write_slot!=base+(december?0x9913c:DB_STOCK_OFFSET(0x97b78,0x97ba8)))return -1;
+    /* The replacement array holds 256 descriptors. Keep every stock item,
+       including December's Knob at index 17, before the custom range. */
+    if(word(december?0x342c40:0x358c44,(uintptr)stock_special,(uintptr)catalog) ||
+       word(lookup+0x50,december?0xe3510011u:0xe3510010u,0xe35100ffu) ||
+       word(writer,(uintptr)write_slot,(uintptr)write_layout) ||
+       word(december?0x33b2fc:0x3507bc,(uintptr)picker_resume,(uintptr)resume_picker))return -1;
     /* Every reference to the layout pathname, including reset/check paths.
        Change aligned relative-address literals, never a live string in pieces. */
     const unsigned int legacy_paths[][2]={{0xb9b78,0xb9a40},{0xba20c,0xba05c},
@@ -297,11 +329,17 @@ int registry_bind(const struct dashborne_host *h) {
     const unsigned int current_paths[][2]={{0xc65ac,0xc6474},{0xc6c40,0xc6a90},
         {0x1046e4,0x1045a4},{0x1046e8,0x104604},{0xea680,0xea128},
         {0xea684,0xea1ac},{0xea6ac,0xea2dc}};
-    const unsigned int (*paths)[2]=db_stock_version()==6114?current_paths:legacy_paths;
+    /* Keep load/check at indices 4 and 5 for the ordered reload in cleanup. */
+    const unsigned int december_paths[][2]={{0x10dc5c,0x10db24},{0x10e004,0x10de54},
+        {0x131890,0x131750},{0x131894,0x1317b0},{0x133dd0,0x133878},
+        {0x133dd4,0x1338fc},{0x133dfc,0x133a2c}};
+    const unsigned int (*paths)[2]=december?december_paths:db_stock_version()==6114?current_paths:legacy_paths;
+    const unsigned int layout_path=december?0x2a0134:DB_STOCK_OFFSET(0x28dda0,0x2919bc);
+    if(december && strcmp((const char *)base+layout_path,"/data/pagelayout.json"))return -1;
     path_edits=edit_count;
-    for(unsigned int i=0;i<7;++i)if(word(paths[i][0],DB_STOCK_OFFSET(0x28dda0,0x2919bc)-paths[i][1],
+    for(unsigned int i=0;i<7;++i)if(word(paths[i][0],layout_path-paths[i][1],
         (uintptr)WIDGET_LAYOUT_RAM-(uintptr)(base+paths[i][1])))return -1;
-    if(layout_prepare())return -1;
+    if(layout_prepare(december))return -1;
     for(unsigned int i=0;i<edit_count;++i)if(memory_apply(&edits[i]))return -1;
     registered=1;
     /* InitSystem may have loaded the stock layout before extension activation. */

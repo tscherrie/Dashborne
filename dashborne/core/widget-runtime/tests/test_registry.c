@@ -1,4 +1,6 @@
 #include <assert.h>
+static int december;
+int widget_is_december(void){return december;}
 #include <stdio.h>
 #include <string.h>
 #define access test_access
@@ -39,8 +41,8 @@ static void icon_position(void *p,const void *r){assert(p==(void *)2);icon_bound
 static void position(void *p,const void *r){(void)p;assert(((const struct rect *)r)->w==1030);}
 static void log_message(const struct dashborne_host *h,const char *m){(void)h;assert(strstr(m,"widgets:"));}
 static int write_json(const char *p,const void *j){assert(j==(void *)3);if(!strcmp(p,WIDGET_LAYOUT_RAM))++ram_calls;return 1;}
-int layout_save(void){++save_calls;return test_save_result;}
-int layout_prepare(void){return 0;}void layout_cleanup(void){}
+int layout_save(int profile){assert(profile==december);++save_calls;return test_save_result;}
+int layout_prepare(int profile){assert(profile==december);return 0;}void layout_cleanup(void){}
 int memory_prepare(struct memory_edit *p,void *a,const void *b,const void *c,unsigned int d){(void)p;(void)a;(void)b;(void)c;(void)d;return 0;}
 static int restore_count,restore_indices[40];
 int memory_apply(struct memory_edit *p){(void)p;return 0;}
@@ -105,6 +107,35 @@ int main(void) {
     test_save_result=-1;assert(!write_layout(WIDGET_LAYOUT_RAM,(void *)3));
     persistence_busy=1;int before=ram_calls;assert(!write_layout(WIDGET_LAYOUT_RAM,(void *)3) && ram_calls==before);
     registry_publish(custom_source,0);assert(!strcmp((char *)catalog[18][0],"Unavailable widget"));
+    /* The eighteenth stock item is Knob, including when old car layouts
+       remain on the card. Verify all ten presentation counts and the new row. */
+    december=1;
+    uintptr december_stock[18][18];
+    for(int j=0;j<18;++j)for(int k=0;k<18;++k)december_stock[j][k]=(uintptr)(j*100+k);
+    prepare_catalog(&december_stock[0][0],(void *)5);
+    assert(!memcmp(december_stock,catalog,sizeof(december_stock)));
+    assert(registry_publish(0x211,&definition)==-1 && !memcmp(december_stock,catalog,sizeof(december_stock)));
+    assert(!registry_publish(0x212,&definition) && catalog[18][15]==5);
+    unsigned short knob=0x211;
+    widget(old,26,9,&knob);assert(!registry_source(old));
+    persistence_busy=0;test_save_result=0;assert(write_layout(WIDGET_LAYOUT_RAM,(void *)3));
+    const unsigned int december_counts[]={1,4,2,1,1,2,2,2,2,1};
+    for(int t=0;t<3;++t)for(int c=0;c<(int)widget_categories(t);++c) {
+        definition.tab=t;definition.category=c;categories[t]=c;
+        unsigned int n=t==2?december_counts[c]:(unsigned int)(1+c%3);
+        expected_stock=(int)n;
+        memcpy(base+(t==2?0x3235d8+c*8:(t?0x3439dc:0x343a6c)+c*12+8),&n,4);
+        void *list=(void *)(__INTPTR_TYPE__)t;
+        assert(stock_count(t)==expected_stock && item_count(list)==expected_stock+8);
+        for(int s=0;s<DBW_SIZE_COUNT;++s) {
+            reset();state[0]=26;
+            item_data(list,(void *)2,expected_stock+s);assert(strstr(caption,"Example"));
+            item_click(list,expected_stock+s,0);
+            assert(added==1 && closed==1 && last.type==widget_sizes[s].type && registry_source(custom)==custom_source);
+        }
+        int before_clicks=delegated;item_click(list,0,0);assert(delegated==before_clicks+1);
+    }
+    reset();state[0]=27;item_click((void *)2,1,0);assert(!added);
     /* An actual short allocation catches accidental reads beyond the old ABI. */
     union {void *align;unsigned char bytes[DASHBORNE_WIDGET_V1_SIZE];} legacy;
     definition.struct_size=DASHBORNE_WIDGET_V1_SIZE;
@@ -112,5 +143,5 @@ int main(void) {
     assert(strstr(preview_picture((const struct dashborne_widget *)legacy.bytes,DBW_6X2),"preview-6x2.png"));
     loader=get_loader;loader_load=reload;path_edits=13;registered=1;edit_count=20;
     assert(!registry_cleanup() && !registered && !api && restore_count==22);
-    puts("Widget picker: 25 categories × 8 sizes, bounds, stock delegation, replacement rollback, re-edit, card-only persistence and cleanup passed");
+    puts("Widget picker: 25/26 categories × 8 sizes and Knob preservation, bounds, stock delegation, replacement rollback, re-edit, card-only persistence and cleanup passed");
 }

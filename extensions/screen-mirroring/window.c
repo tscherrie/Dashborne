@@ -16,6 +16,7 @@ extern void free(void *);
 #define AIRPLAY 299183
 #define MIRACAST 299184
 #define START 299185
+#define FIT 299186
 #define CHOICE_STATUS 599186
 #define TITLE 599181
 #define HELP 599182
@@ -25,6 +26,13 @@ static struct mirror_session *session;
 static void *table[17],*live;
 static int pending,closing,failed,last_state=-1,last_aspect=-1;
 static int hint_ticks,selecting,exit_requested,start_pending;
+static int saved_aspect[]={0,PHONE_PORTRAIT,VIDEO_WIDE};
+static void choose_protocol(int protocol) {
+    if(protocol_valid(session->protocol))
+        saved_aspect[session->protocol]=aspect_index(session->aspect);
+    session->protocol=protocol;
+    session->aspect=saved_aspect[protocol];
+}
 static void (*ctor)(void *),(*dtor)(void *),(*base_created)(void *);
 static void *(*find)(void *,int),*(*context)(void);
 static void (*text)(void *,const char *),(*visible)(void *,int),(*selected)(void *,int);
@@ -43,10 +51,11 @@ static void render(void *s) {
         void *a=find(s,AIRPLAY),*m=find(s,MIRACAST);
         if(a)selected(a,session->protocol==MIRROR_AIRPLAY);
         if(m)selected(m,session->protocol==MIRROR_MIRACAST);
+        set_text(s,FIT,aspect_label(session->aspect));
         set_text(s,CHOICE_STATUS,!(session->supported&MIRROR_SUPPORT(MIRROR_MIRACAST))?
-            "Miracast is unavailable on this firmware. AirPlay is ready to use.":
+            "AirPlay only. Tap below to change fit.":
             session->protocol==MIRROR_MIRACAST?
-            "Experimental. Requires a Miracast-compatible sender.":"Mirror your iPhone using AirPlay.");
+            "Experimental. Tap below to change fit.":"Tap below to change iPhone fit.");
         return;
     }
     int aspect=state==MIRROR_PLAYING?session->displayed_aspect:session->aspect;
@@ -90,6 +99,8 @@ static void back(void *s) {
 }
 static int hardware_back(void *s) {back(s);return 1;}
 static void begin(void *s) {
+    api->log(api,session->protocol==MIRROR_AIRPLAY?"screen-mirroring: starting AirPlay":
+                                                       "screen-mirroring: starting Miracast");
     int result=session_open(session);start_pending=result==1;failed=result<0;
     last_state=-1;render(s);
 }
@@ -99,8 +110,10 @@ static void click(void *s,void *c) {
     if(id==BACK)back(s);
     else if(selecting && (id==AIRPLAY || id==MIRACAST)) {
         int protocol=id==AIRPLAY?MIRROR_AIRPLAY:MIRROR_MIRACAST;
-        if(session->supported&MIRROR_SUPPORT(protocol))session->protocol=protocol;
+        if(session->supported&MIRROR_SUPPORT(protocol))choose_protocol(protocol);
         render(s);
+    } else if(selecting && id==FIT) {
+        session_next_aspect(session);render(s);
     } else if(selecting && id==START) {selecting=0;begin(s);}
     else if(exit_requested || selecting)return;
     else if(id==RETRY)begin(s);
@@ -114,7 +127,7 @@ static void click(void *s,void *c) {
 static void created(void *s) {
     base_created(s);pending=0;closing=0;failed=0;last_state=-1;last_aspect=-1;
     hint_ticks=0;selecting=1;exit_requested=start_pending=0;
-    session->protocol=MIRROR_AIRPLAY;show(s,HINT,0);
+    choose_protocol(MIRROR_AIRPLAY);show(s,HINT,0);
     show(s,VIDEO,0);render(s);
     register_timer(s,TIMER,100);
 }
@@ -128,7 +141,12 @@ static void paused(void *s) {
 }
 static int timer(void *s,int id) {
     if(id==TIMER && !closing) {
+        int before=session->state;
         session_tick(session);
+        if(before!=session->state && session->state==MIRROR_PLAYING)
+            api->log(api,"screen-mirroring: decoder ready and video plane shown");
+        if(before!=session->state && session->state==MIRROR_ERROR)
+            api->log(api,"screen-mirroring: receiver or restoration failed");
         if(exit_requested && !session->changed && !session->network_owned) {
             closing=1;close_activity(context(),ACTIVITY);return 1;
         }
@@ -156,12 +174,14 @@ static void *create(void) {
     void **p=calloc(6,sizeof(void *));if(!p) {pending=0;return 0;}
     ctor(p);p[0]=table+2;p[1]=table+14;live=p;return p;
 }
+int window_busy(void) {return pending || live!=0;}
 void window_open(void) {
     if(!api || pending || live)return;
     pending=1;open_activity(context(),ACTIVITY,0);
 }
 int window_bind(const struct dashborne_host *host,struct mirror_session *state) {
     api=host;session=state;
+    saved_aspect[MIRROR_AIRPLAY]=PHONE_PORTRAIT;saved_aspect[MIRROR_MIRACAST]=VIDEO_WIDE;
 #define BIND(v,s) do {*(void **)(&(v))=api->resolve(api->ui_runtime,s);if(!(v))return -1;}while(0)
     BIND(ctor,"_ZN8ActivityC1Ev");BIND(dtor,"_ZN8ActivityD1Ev");
     BIND(base_created,"_ZN7BaseApp8onCreateEv");BIND(find,"_ZN7BaseApp15findControlByIDEi");

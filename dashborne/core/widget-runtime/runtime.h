@@ -6,6 +6,15 @@ typedef __UINTPTR_TYPE__ uintptr;
 #define PROVIDERS 32
 #define FIRST_SOURCE 0x211u
 #define LAST_SOURCE 0x2ffu
+/* The December Knob occupies 0x211. Its descriptor, picker entry and all
+   stock activations must continue to go through the vendor UI. */
+int widget_is_december(void);
+static inline unsigned int widget_first_source(void) {
+    return FIRST_SOURCE+(widget_is_december()?1u:0u);
+}
+static inline unsigned int widget_categories(int tab) {
+    return tab==0?4:tab==1?12:tab==2?(widget_is_december()?10:9):0;
+}
 struct widget_provider {const struct dashborne_host *host;const struct dashborne_widget *widget;unsigned int source;};
 struct widget_geometry {int columns,rows,type,width,height;};
 struct cell {int x,y;};
