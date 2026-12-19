@@ -48,6 +48,18 @@ static struct rect (*absolute_position)(void *);
 static int (*window_valid)(void *),(*is_invalid)(void *);
 static void (*video_position)(void *,const struct rect *);
 static void (*touchable)(void *,int),(*background)(void *,unsigned int);
+static void (*background_status)(void *,int,unsigned int);
+/* The setter takes an ARGB pixel. A 24-bit RGB value can leave the
+   dashboard's bright tile visible behind the white button legend. */
+static void action_palette(void *button,int video) {
+    const unsigned int blue=0xff075391u,pressed=0xff032f59u;
+    if(background)background(button,video?blue:2237484u);
+    for(int state=0;state<5;++state) {
+        unsigned int fill=(state==1 || state==3)?pressed:blue;
+        if(background_status)background_status(button,state,video?fill:0u);
+        if(text_color)text_color(button,state,video?0xffffffffu:(state?0u:0xffe0e2eau));
+    }
+}
 static void video_controls(struct view *v,int show) {
     if(!v->video_layout)return;
     visible(v->public.title,show);visible(v->public.value,show);
@@ -157,7 +169,7 @@ static int use_video_layout(struct dashborne_widget_view *view) {
     set_position(view->action,&(struct rect){(w-button_w)/2,mid-76,button_w,152});
     set_position(view->status,&(struct rect){12,mid+96,w-24,60});
     text_size(view->value,32);text_size(view->action,38);text_size(view->status,w<400?17:22);
-    if(background)background(view->action,0x135caf);
+    action_palette(view->action,1);
     return 1;
 }
 static int video_area(struct view *v,struct rect *area) {
@@ -284,7 +296,7 @@ static void dimensions(struct view *v,const struct widget_geometry *g) {
         /* A pooled window can next belong to an ordinary dashboard widget. */
         if(v->video){touchable(v->video,0);listener(v->video,0);}
         text_size(v->public.value,46);text_size(v->public.action,18);
-        if(background)background(v->public.action,2237484);
+        action_palette(v->public.action,0);
         v->video_layout=0;
     }
     v->public.width=w;v->public.height=h;
@@ -402,6 +414,7 @@ int views_bind(const struct dashborne_host *h) {
     UI(button_picture,"_ZN8ZKButton18setButtonStatusPicEiPKc");
     UI(text_size,"_ZN10ZKTextView11setTextSizeEj");
     UI(text_color,"_ZN10ZKTextView18setTextStatusColorEij");
+    *(void **)(&background_status)=h->resolve(h->ui_runtime,"_ZN6ZKBase16setBgStatusColorEij");
     UI(json_ctor,"_ZN4Json5ValueC1ENS_9ValueTypeE");UI(json_dtor,"_ZN4Json5ValueD1Ev");
     UI(reader_ctor,"_ZN4Json6ReaderC1Ev");UI(reader_dtor,"_ZN4Json6ReaderD2Ev");UI(json_parse,"_ZN4Json6Reader5parseEPKcS2_RNS_5ValueEb");
     UI(parse_controls,"_ZN8ZKWindow21parseControlsFromJsonERKN4Json5ValueE");

@@ -90,6 +90,13 @@ static void frame_picture(void *button,int state,const char *path) {
        dereferences these synthetic values on a 64-bit test host. */
     frames[state]=(unsigned int)(uintptr)path;
 }
+static unsigned int fills[5],legends[5];
+static void button_fill(void *control,int state,unsigned int color) {
+    assert(control && state>=0 && state<5);fills[state]=color;
+}
+static void button_legend(void *control,int state,unsigned int color) {
+    assert(control && state>=0 && state<5);legends[state]=color;
+}
 static void frame_color(void *control,int state,unsigned int color) {
     if(control==views[0].public.value)foreground[state]=color;
     else if(control==views[0].public.title)foreground[2]=color;
@@ -166,6 +173,7 @@ static void *resolve_video(void *h,const char *s) {
     assert(!strcmp(s,"_ZTV11ZKVideoView"));return native_video_table;
 }
 static void test_video(struct layout l) {
+    background_status=button_fill;text_color=button_legend;
     const struct dashborne_host h={.log=report,.resolve=resolve_video};
     memset(controls,0,sizeof(controls));set_alpha=opacity;
     bind_video(&h);assert(!video_table && unavailable==1);
@@ -207,7 +215,11 @@ static void test_video(struct layout l) {
             if(size==DBW_4X2) {
                 assert(w->use_video_layout && !w->use_video_layout(w)); /* Playing */
                 assert(w->set_video_rect(w,0) && w->use_video_layout(w));
-                assert(action_color==0x135caf);
+                assert(action_color==0xff075391u);
+                for(int k=0;k<5;++k){
+                    assert(fills[k]==((k==1 || k==3)?0xff032f59u:0xff075391u));
+                    assert(legends[k]==0xffffffffu);
+                }
                 assert(same_rect(*relative(w->action),(struct rect){335,153,360,152}));
                 assert(w->get_video_rect(w,r));
                 assert(same_rect(absolute(w->window),(struct rect){r[0],r[1],r[2],r[3]}));
@@ -227,6 +239,7 @@ static void test_video(struct layout l) {
                 assert(w->set_video_rect(w,upright));
             } else if(size==DBW_5X2) {
                 assert(!v->video_layout && !can_touch && action_color==2237484);
+                for(int k=0;k<5;++k)assert(!fills[k] && legends[k]==(k?0u:0xffe0e2eau));
                 assert(shown(w->action) && !views_click(v->video));
                 assert(same_rect(*relative(w->action),(struct rect){1166,12,108,36}));
             }
