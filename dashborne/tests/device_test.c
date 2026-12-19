@@ -42,6 +42,10 @@ int main(int argc,char **argv) {
     changed=0;invalid_data=1;component_string(1,"version",out);assert(!*out);
     invalid_data=0;unreadable=1;component_string(1,"version",out);assert(!*out);
     assert(!strcmp(version_token("v6.11.4-r1"),"v6.11.4-r1"));
+    assert(has_december_menu(3374328u,0x130fba1bul));
+    assert(!has_december_menu(3374327u,0x130fba1bul));
+    assert(!has_december_menu(3374328u,0x130fba1aul));
+    assert(!device_extra_layout());
     assert(!strcmp(version_token("v1\nnot a version"),"unavailable"));
     device_log_compatibility(capture);
     assert(!device_count() && strstr(report,"compat: dashboard="));

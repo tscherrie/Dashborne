@@ -694,6 +694,21 @@ static void on_create(void *self) {
     wifi_editor_close(&wifi_form);
     wifi_saved_name(saved_network);
     state_load(&settings);
+    /* Keep saved choices intact so they return when a compatible module is
+       installed. state_save() skips incompatible entries. */
+    if(device_extra_layout()) {
+        log_line("compat: dashboard 2026-12-10, Extra menu layout 2\n");
+        for(unsigned int i=0;i<settings.count;i++) {
+            struct patch_entry *entry=&settings.patches[i];
+            if(entry->native && entry->compatible && device_incompatible_bundle(entry->id)) {
+                if(entry->enabled) {
+                    log_line("compat: incompatible bundled extension, selection preserved: ");
+                    log_line(entry->id);log_line("\n");
+                }
+                entry->compatible=entry->enabled=0;
+            }
+        }
+    }
     settings_ok=settings.config_ok;
     if(access(STOCK_ONCE,0)==0) {
         extern int unlink(const char *);
@@ -890,7 +905,7 @@ static int bind_runtime(void) {
 
 EXPORT void onEasyUIInit(void *ctx) {
     log_line("startup\n");
-    log_line("compat: Extra menu diagnostic 1 / Dashborne " DASHBORNE_VERSION "\n");
+    log_line("compat: Extra menu 2 / Dashborne " DASHBORNE_VERSION "\n");
     extension_recovery_ok = extensions_recover(log_line);
     char requested[BROWSER_PATH];
     int request=browser_take_request(requested);

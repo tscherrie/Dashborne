@@ -24,6 +24,8 @@ static int window,button,shown,registered,resets,removed,opens,clicks,touches,ti
 static void *expected_self;
 static int readable;
 static unsigned int remaining;
+static int december,protect_calls;
+int device_extra_layout(void){return december;}
 int test_open(const char *path,int flags,...) {
     assert(!strcmp(path,"/lib/libeasyui.so") && !flags);
     remaining=826052;return readable?1:-1;
@@ -35,7 +37,7 @@ int test_read(int fd,void *p,unsigned int n) {
 }
 int test_close(int fd){assert(fd==1);return 0;}
 unsigned long crc32(unsigned long c,const unsigned char *p,unsigned int n){(void)c;(void)p;(void)n;return 0xece0feecu;}
-int test_mprotect(void *p,usize n,int flags){(void)p;(void)n;(void)flags;return protect_fail?-1:0;}
+int test_mprotect(void *p,usize n,int flags){(void)p;(void)n;(void)flags;++protect_calls;return protect_fail?-1:0;}
 int extra_window_bind(const struct dashborne_host *h){(void)h;return 0;}
 int extra_window_cleanup(void){return 0;}
 void extra_window_open(void){assert(!shown);++opens;}
@@ -62,6 +64,8 @@ static void children(void *root,const void *j){assert(root==&window && j);missin
 static void bind_click(void *control,void *target){assert(control==&button && target==activity);++bound;}
 static const char *reason,*missing_binding;
 static _Alignas(4096) void *dashboard[64];
+static const char secondary_timer_symbol[]="_ZThn4_N16dash1actActivity7onTimerEi";
+static const char secondary_touch_symbol[]="_ZThn40_N16dash1actActivity12onTouchEventERK11MotionEvent";
 static void record(const struct dashborne_host *api,const char *message) {
     assert(api==host && !reason);reason=message;
 }
@@ -69,6 +73,8 @@ static void *resolve(void *handle,const char *symbol) {
     (void)handle;
     if(missing_binding && !strcmp(symbol,missing_binding))return 0;
     if(!strcmp(symbol,"_ZTV16dash1actActivity"))return dashboard;
+    if(!strcmp(symbol,secondary_timer_symbol))return (void *)stock_tick;
+    if(!strcmp(symbol,secondary_touch_symbol))return (void *)stock_touch;
     return (void *)stock_click;
 }
 static unsigned int total(const struct dashborne_host *h){(void)h;return 0;}
@@ -84,10 +90,27 @@ static void reject_at(const char *missing_symbol,const char *expected) {
         .log=record,.resolve=resolve,.extra_count=total,.extra_entry=entry,.open_extra=launch,
         .register_activity=register_window};
     void *before[64];memcpy(before,dashboard,sizeof(before));
-    reason=0;missing_binding=missing_symbol;
+    reason=0;missing_binding=missing_symbol;protect_calls=0;
     assert(core_extra_start(&api)==-1 && reason && !strcmp(reason,expected));
     assert(!installed && !core_extra_stop() && !host && !table && !page);
-    assert(!memcmp(before,dashboard,sizeof(before)));
+    assert(!protect_calls && !memcmp(before,dashboard,sizeof(before)));
+}
+static void check_dashboard_layout(int new_layout,int timer_slot,int touch_slot) {
+    december=new_layout;
+    memset(dashboard,0,sizeof(dashboard));
+    dashboard[4]=dashboard[7]=dashboard[17]=dashboard[6]=(void *)stock_click;
+    dashboard[timer_slot]=(void *)stock_tick;
+    dashboard[touch_slot]=(void *)stock_touch;
+    reject_at(secondary_timer_symbol,"extra-menu: missing callback secondary timer");
+    dashboard[timer_slot]=(void *)stock_touch;
+    reject_at(0,"extra-menu: callback mismatch secondary timer");
+    dashboard[timer_slot]=(void *)stock_tick;
+    reject_at(secondary_touch_symbol,"extra-menu: missing callback secondary touch");
+    dashboard[touch_slot]=(void *)stock_tick;
+    reject_at(0,"extra-menu: callback mismatch secondary touch");
+    dashboard[touch_slot]=(void *)stock_touch;
+    /* All six checks passed. The host mock deliberately makes mapping unavailable. */
+    reject_at(0,"extra-menu: cannot read page mappings");
 }
 int main(void) {
     find_control=find;is_visible=shown_now;visible=show;id_of=identify;
@@ -126,10 +149,10 @@ int main(void) {
     reject_at("_ZN4Json5ValueC1ENS_9ValueTypeE","extra-menu: missing UI binding json_ctor");
     reject_at("_ZN16dash1actActivity7onClickEP6ZKBase","extra-menu: missing callback click");
     reject_at(0,"extra-menu: callback mismatch click");
-    for(int i=0;i<6;++i)dashboard[indices[i]]=(void *)stock_click;
-    dashboard[52]=(void *)stock_touch;
-    reject_at(0,"extra-menu: callback mismatch secondary touch");
-    dashboard[52]=(void *)stock_click;
-    reject_at(0,"extra-menu: cannot read page mappings");
+    check_dashboard_layout(0,24,52);
+    check_dashboard_layout(1,25,53);
+    december=0;
+    reject_at(0,"extra-menu: callback mismatch secondary timer");
+    check_dashboard_layout(0,24,52);
     puts("Extra entry: touch delegation, timeout/rearming, secondary callbacks, missing controls and cleanup passed");
 }

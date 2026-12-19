@@ -74,6 +74,10 @@ void state_load(struct settings *s) {
         strcpy(s->patches[1].id, "native-example");
         s->patches[1].native = s->patches[1].enabled = s->patches[1].compatible = 1;
     }
+    if (!strcmp(scenario, "december")) {
+        strcpy(s->patches[1].id, "screen-mirroring");
+        s->patches[1].native = s->patches[1].enabled = s->patches[1].compatible = 1;
+    }
     if (!strcmp(scenario, "list")) {
         s->count = 64;
         strcpy(s->patches[63].title, "Last patch");
@@ -103,6 +107,8 @@ const char *extensions_activity(const char *name) { return name; }
 int extensions_stop(void) { return 1; }
 static int device_reads;
 static int compatibility_logs;
+int device_extra_layout(void){return !strcmp(scenario,"december");}
+int device_incompatible_bundle(const char *id){return !strcmp(id,"screen-mirroring");}
 void device_log_compatibility(void (*logger)(const char *)){assert(logger);++compatibility_logs;}
 void device_bind(void *s,void *r) {assert(s==(void *)1 && r==(void *)2);}
 void device_refresh(void) {++device_reads;}
@@ -460,8 +466,12 @@ int main(int argc, char **argv) {
         assert(allocations==frees);printf("PASS: %s\n",scenario);return 0;
     }
 
-    if (is("core-failure") || is("rejected-extension") || is("extension") || is("extension-failure") || is("extension-cleanup-failure") || is("config-on") || is("config-off") || is("list") || is("developer-auto") || is("developer-tap") || is("normal") || is("tapped") || is("toggles") || is("patch-failure") || is("save-failure") || is("shutdown-prepared")) {
+    if (is("december") || is("core-failure") || is("rejected-extension") || is("extension") || is("extension-failure") || is("extension-cleanup-failure") || is("config-on") || is("config-off") || is("list") || is("developer-auto") || is("developer-tap") || is("normal") || is("tapped") || is("toggles") || is("patch-failure") || is("save-failure") || is("shutdown-prepared")) {
         assert(!strcmp(selected, ACTIVITY) && registered && create_calls == 1);
+        if(is("december")) {
+            assert(!settings.patches[1].compatible && !settings.patches[1].enabled);
+            assert(settings.patches[0].compatible && settings.patches[0].enabled);
+        }
         int marked = is("config-on") || is("config-off");
         assert(phase == marked && timer_calls == (marked ? 1 : 3) && !opened);
         assert(retried == (is("config-on") ? 1 : 0));

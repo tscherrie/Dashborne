@@ -1,4 +1,5 @@
 #include "../services.h"
+#include "../../device.h"
 #include "window.h"
 typedef __SIZE_TYPE__ usize;
 typedef __UINTPTR_TYPE__ uintptr;
@@ -14,7 +15,11 @@ static int protection,installed;
 #define EXTRA_WINDOW 119200
 #define EXTRA_TIMER 97401
 #define EXTRA_TIMEOUT 4000
-static const int indices[]={4,7,17,24,52,6};
+/* The verified December UI adds a method before the secondary callbacks.
+   Keep the selected layout fixed until all callbacks have been restored. */
+static const int classic_indices[]={4,7,17,24,52,6};
+static const int december_indices[]={4,7,17,25,53,6};
+static const int *indices=classic_indices;
 static void *saved[6];
 static void *(*find_control)(void *,int);
 #include "entry.inc"
@@ -97,7 +102,7 @@ static int fingerprint(const char *path,unsigned int size,unsigned int expected)
 }
 static int map(void) {
     uintptr address=(uintptr)table&~(uintptr)4095;
-    if((uintptr)(table+53)>address+4096)return extra_reject(host,"extra-menu: callback table crosses page boundary");
+    if((uintptr)(table+indices[4]+1)>address+4096)return extra_reject(host,"extra-menu: callback table crosses page boundary");
     void *f=fopen("/proc/self/maps","r");if(!f)return extra_reject(host,"extra-menu: cannot read page mappings");
     char line[512],perms[8];unsigned long start,end;int found=0;
     while(fgets(line,sizeof(line),f))
@@ -117,6 +122,7 @@ int core_extra_start(const struct dashborne_host *api) {
         return extra_reject(api,"extra-menu: missing host service");
     if(!fingerprint("/lib/libeasyui.so",826052u,0xece0feecu))
         return extra_reject(api,"extra-menu: UI runtime fingerprint check failed");
+    indices=device_extra_layout()?december_indices:classic_indices;
 #define UI(v,s) do {*(void **)(&(v))=api->resolve(api->ui_runtime,s); \
     if(!(v))return extra_reject(api,"extra-menu: missing UI binding " #v);}while(0)
     UI(json_ctor,"_ZN4Json5ValueC1ENS_9ValueTypeE");UI(json_dtor,"_ZN4Json5ValueD1Ev");

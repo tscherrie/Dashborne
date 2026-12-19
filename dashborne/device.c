@@ -1,5 +1,6 @@
 /* Read-only device inventory. No commands, property writes or network requests. */
 #include "device.h"
+#include "extensions/menu_layout.h"
 typedef __SIZE_TYPE__ usize;
 extern int open(const char *, int, ...);
 extern __PTRDIFF_TYPE__ read(int, void *, usize);
@@ -21,6 +22,7 @@ static int (*property)(const char *, char *, const char *);
 static void *(*security_instance)(void);
 static int (*security_id)(void *, unsigned char *);
 static const char *app_version;
+static int december_menu;
 static char app_build[48];
 static char scratch[8192];
 static unsigned int length(const char *s) { unsigned int n=0;while(s[n])++n;return n; }
@@ -106,7 +108,41 @@ static void identify_app(void) {
     if(n==0 && size==3464120u) {
         if(crc==0x9de99542ul)app_version="6.11.2";
         else if(crc==0xed0e1aa4ul)app_version="6.11.4";
+    } else if(n==0 && has_december_menu(size,crc)) {
+        app_version="2026-12-10 (Extra menu)";
+        december_menu=1;
     }
+}
+int device_extra_layout(void) {
+    identify_app();
+    return december_menu;
+}
+/* Only mark known 0.1.3 binaries whose own stock checks would reject this
+   dashboard. Leave new builds and third-party extensions to their own checks. */
+int device_incompatible_bundle(const char *id) {
+    static const struct {const char *id;unsigned int size;unsigned long crc;} bundled[]={
+        {"better-display-controls",31616,0xd8f40ac0ul},
+        {"development-menu",4864,0x0fec9db4ul},
+        {"screen-mirroring",22276,0x520c28ebul},
+        {"tesla-model",23900,0xa2fb12ddul},
+        {"tesla-skin",393424,0x5dd30397ul},
+        {"widget-example",4800,0x72d54bb6ul}
+    };
+    if(!device_extra_layout())return 0;
+    for(unsigned i=0;i<sizeof(bundled)/sizeof(bundled[0]);i++) {
+        if(!equal(bundled[i].id,id))continue;
+        char path[512];
+        snprintf(path,sizeof(path),"%s/mnt/extsd/Dashborne/extensions/%s/libextension.so",DEVICE_ROOT,bundled[i].id);
+        int fd=open(path,0);if(fd<0)return 0;
+        unsigned int size=0;unsigned long crc=0;__PTRDIFF_TYPE__ n;
+        while((n=read(fd,scratch,sizeof(scratch)))>0) {
+            size+=(unsigned int)n;if(size>bundled[i].size)break;
+            crc=crc32(crc,(unsigned char *)scratch,(unsigned int)n);
+        }
+        close(fd);
+        return n==0 && size==bundled[i].size && crc==bundled[i].crc;
+    }
+    return 0;
 }
 /* Avoid a full device inventory. Only report software versions and a complete
    dashboard file fingerprint. Never collect serial numbers or network settings. */

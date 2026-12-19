@@ -71,14 +71,16 @@ static void destroying(void *s) {remove_timer(s,TIMER);if(dashboard==s)dashboard
 static void destroy(void *s) {destroying(s);old_destroy(s);}
 static void delete_object(void *s) {destroying(s);old_delete(s);}
 int display_controller_start(const struct dashborne_host *h) {
-    host=h;if(db_stock_version()!=6114)return -1;
+    host=h;
+    const int classic=db_stock_version()==6114;
+    if(!classic && !db_december_menu())return -1;
     if(display_hardware_bind(h))return -1;
     if(!display_settings_load(&display_settings))h->log(h,"better-display-controls: using disabled defaults; config unavailable or invalid");
     add_timer=h->resolve(h->ui_runtime,"_ZN7BaseApp13registerTimerEii");
     remove_timer=h->resolve(h->ui_runtime,"_ZN7BaseApp15unregisterTimerEi");
     void **v=h->resolve(h->official_library,"_ZTV16dash1actActivity");
     if(!v||!add_timer||!remove_timer)return -1;
-    const int slots[]={6,7,24,2,3};
+    const int slots[]={6,7,classic?24:25,2,3};
     const char *names[]={"_ZN16dash1actActivity8onCreateEv","_ZN16dash1actActivity7onTimerEi",
         "_ZThn4_N16dash1actActivity7onTimerEi","_ZN16dash1actActivityD1Ev","_ZN16dash1actActivityD0Ev"};
     void *replacements[]={(void *)created,(void *)timer,(void *)secondary,(void *)destroy,(void *)delete_object};
@@ -87,7 +89,8 @@ int display_controller_start(const struct dashborne_host *h) {
         if(!stock || (original!=stock && !h->owns_callback(h,original)))return -1;
         if(memory_prepare(&hooks[i],v+slots[i],&original,&replacements[i],sizeof(void *)))return -1;
     }
-    old_create=v[6];old_timer=v[7];old_secondary=v[24];old_destroy=v[2];old_delete=v[3];
+    old_create=v[slots[0]];old_timer=v[slots[1]];old_secondary=v[slots[2]];
+    old_destroy=v[slots[3]];old_delete=v[slots[4]];
     for(int i=0;i<5;i++)if(memory_apply(&hooks[i]))return -1;
     return 0;
 }

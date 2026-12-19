@@ -19,6 +19,27 @@ Its layout and icons live in `Dashborne/assets/extra-menu` on the card.
 Only enabled plugins register entries; an empty menu explains how to add them.
 Screen Mirroring opens from Extra.
 
+## December dashboard
+
+The dashboard build dated 10 December 2026 has a different layout for two
+secondary callbacks. The Extra menu and Better Display Controls select it only
+when the dashboard library matches both the observed size and CRC32. Every
+required callback still has to match. The existing 6.11.x checks remain in
+place for other modules. System firmware 2.6.2 and UI runtime 2.5.0 alone do
+not identify the dashboard application.
+
+When this dashboard is detected, the Extensions page marks incompatible
+stock 0.1.3 binaries unavailable and keeps their saved choices. A replacement
+binary goes through its own compatibility checks. Use the rebuilt display
+extension with the rebuilt loader. Screen Mirroring, Development Menu, Tesla
+Skin, Tesla Model and Widget Example from upstream 0.1.3 remain unsupported
+on this build. Developer Mode and the updater retain their original guards.
+
+Test on the bench with Developer Mode off. Enable Better Display Controls,
+continue booting, touch the dashboard and open Extra. Check the menu entry,
+Back navigation and the icon timeout before testing display changes. Check the
+stock screen separately without the card if a software warning persists.
+
 ## Diagnosing a fallback to the stock dashboard
 
 This branch adds diagnostics to Dashborne 0.1.3. The Extra menu starts before
@@ -27,7 +48,7 @@ compatibility checks and rollback behavior remain enabled.
 
 For a bench test, let the dashboard finish booting, power off, and read the last
 session in `Dashborne/loader.log` on the card. No developer connection is needed.
-Look for `compat: Extra menu diagnostic 1` after the last `startup`, then the
+Look for `compat: Extra menu 2` after the last `startup`, then the
 first `extension: extra-menu:` line. The loader reports which check failed and
 returns to the stock UI. On a core failure the `compat: dashboard=` line reports
 the recognized dashboard build, the complete app file's size and CRC32 when
@@ -62,8 +83,8 @@ process, so a stale selection cannot open a different plugin.
 ## Implementation
 
 `dashboard.json` defines Dashborne's own overlay control. The core creates it
-inside the dashboard's root window after the stock activity finishes loading;
-no dashboard layout patch or stock app fingerprint is needed. The shared UI
+inside the dashboard's root window after the stock activity finishes loading.
+It uses a stock app fingerprint to select the December layout. The shared UI
 runtime ABI, named activity callbacks and callback ownership are still checked.
 
 The small dashboard adapter forwards stock clicks and touch events, then reveals

@@ -7,6 +7,13 @@
 
 # Dashborne
 
+> [!NOTE]
+> The `compatibility/extra-menu` branch adds an Extra menu layout and a matching
+> Better Display Controls build for the dashboard dated 10 December 2026.
+> The upstream 0.1.3 download does not include these changes. The remaining
+> bundled plugins and Developer Mode need independent compatibility work.
+> See [bench testing and limitations](dashborne/core/extra-menu/README.md#december-dashboard).
+
 Dashborne is an ADB enabler, extension loader, and app loader for the S3XY DASH's
 official Linux-based OS. It gives users the tools to modify every aspect of the
 DASH's software or load custom apps. It loads extensions from a microSD card and
