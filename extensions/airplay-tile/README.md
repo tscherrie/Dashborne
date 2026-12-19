@@ -1,12 +1,12 @@
 # AirPlay Tile
 
-One **3×2** tile shows an upright phone, a landscape phone or a widescreen
+One **4×2** tile shows an upright phone, a landscape phone or a widescreen
 video alongside the other dashboard widgets. It shares the receiver and
 hardware decoder with [Screen Mirroring](../screen-mirroring).
 
 1. Enable **Screen Mirroring** and **AirPlay Tile** in Dashborne. Continue
    booting and open the stock layout editor.
-2. Choose **Special → Gauges → AirPlay**. Leave three adjacent columns free
+2. Choose **Special → Gauges → AirPlay**. Leave four adjacent columns free
    in both rows. Save the layout. Older placements keep their original cells
    until you replace them in the editor.
 3. Tap the large **Start** button. Join the DASH hotspot on your iPhone,
@@ -25,15 +25,16 @@ A portrait-only app stays in portrait, even with the phone on its side.
 
 ## Picture size
 
-The 770×458 tile uses its whole area for playback. The iPhone 15 Pro Max
+The 1030×458 tile uses its whole area for playback. The iPhone 15 Pro Max
 presets retain the entire picture, centered with even decoder coordinates.
-An odd starting coordinate costs up to two pixels on that axis.
+In landscape, the phone fills the usable height and leaves about 21 pixels
+on each side. An odd starting coordinate costs up to two pixels on that axis.
 
 | Source | Example picture in the tile |
 | --- | --- |
 | Portrait iPhone | 210×456 |
-| Landscape iPhone | 770×356 |
-| 16:9 video | 770×434 |
+| Landscape iPhone | 988×456 |
+| 16:9 video | 810×456 |
 
 The receiver can report a fixed 1888×384 connection in either orientation.
 The widget checks the Allwinner display driver's read-only layer status at

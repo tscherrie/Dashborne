@@ -38,14 +38,32 @@ static const struct dashborne_airplay *get(void) {
     static const struct dashborne_airplay api={1,sizeof(api),start,tick,end,move_plane};return &api;
 }
 void *fake_open(const char *path,int flags) {assert(path && flags==6);return absent?0:&state;}
-void *fake_sym(void *lib,const char *symbol){assert(lib && !strcmp(symbol,"dashborne_airplay_v1"));return (void *)get;}
+static const struct dashborne_widgets *widget_api(void);
+void *fake_sym(void *lib,const char *symbol){
+    assert(lib);
+    if(!strcmp(symbol,"dashborne_widgets_v1"))return (void *)widget_api;
+    assert(!strcmp(symbol,"dashborne_airplay_v1"));return (void *)get;
+}
 int fake_close(void *lib){assert(lib);return 0;}
 static void log_line(const struct dashborne_host *h,const char *s){assert(h && s);}
 static int owned(const struct dashborne_host *h,const void *p){return h && p==(void *)get;}
 static void text(void *c,const char *msg){assert(msg);if(c)snprintf(c,80,"%s",msg);}
+static int add_widget(const struct dashborne_host *h,const struct dashborne_widget *w){
+    assert(h==host && !strcmp(w->id,"airplay-tile"));
+    assert(w->sizes==(1u<<DBW_4X2) && w->tab==DBW_SPECIAL && w->category==1);
+    return 0;
+}
+static int remove_widget(const struct dashborne_host *h){assert(h==host);return 0;}
+static const struct dashborne_widgets *widget_api(void){
+    static const struct dashborne_widgets api={
+        .abi_version=DASHBORNE_WIDGET_ABI,.struct_size=sizeof(api),
+        .register_widget=add_widget,.unregister_widget=remove_widget,.text=text
+    };
+    return &api;
+}
 static int layout(struct dashborne_widget_view *v){assert(v);return layout_ok;}
 static int area(struct dashborne_widget_view *v,int *r) {
-    r[0]=370+shift;r[1]=11;r[2]=v->width;r[3]=v->height;return 1;
+    r[0]=630+shift;r[1]=11;r[2]=v->width;r[3]=v->height;return 1;
 }
 static int place(struct dashborne_widget_view *v,const int *r) {
     assert(v==active);
@@ -71,6 +89,10 @@ static void check_fit(void) {
     assert(same_box(r,(int[]){370,62,770,356}));
     assert(fit_tile(FIT_VIDEO,(int[]){370,11,770,458},r));
     assert(same_box(r,(int[]){370,24,770,434}));
+    const int centered[]={630,11,1030,458};
+    assert(fit_tile(FIT_PORTRAIT,centered,r) && same_box(r,(int[]){1040,12,210,456}));
+    assert(fit_tile(FIT_LANDSCAPE,centered,r) && same_box(r,(int[]){652,12,988,456}));
+    assert(fit_tile(FIT_VIDEO,centered,r) && same_box(r,(int[]){740,12,810,456}));
 }
 static void check_source(void) {
     struct layer_observation obs={0};
@@ -92,16 +114,17 @@ static void check_source(void) {
 }
 int main(void) {
     check_fit();check_source();
-    struct dashborne_host h={.log=log_line,.owns_callback=owned};host=&h;
-    struct dashborne_widgets api={.text=text};widgets=&api;
-    struct dashborne_widget_view v={.width=770,.height=458,.visible=1,.get_video_rect=area,
+    struct dashborne_host h={.abi_version=DASHBORNE_EXTENSION_ABI,.struct_size=sizeof(h),
+        .log=log_line,.owns_callback=owned};
+    assert(!activate(&h) && registered);
+    struct dashborne_widget_view v={.width=1030,.height=458,.visible=1,.get_video_rect=area,
         .set_video_rect=place,.use_video_layout=layout,.action=button,.status=status};
     assert(create(&v)==-1);v.struct_size=sizeof(v);layout_ok=0;assert(create(&v)==-1);
     layout_ok=1;assert(!create(&v) && !strcmp(button,"Start"));
     struct dashborne_widget_view other=v;
     absent=1;click(&v);assert(!active);absent=0;
     click(&v);assert(active==&v && opens==1 && !strcmp(button,"Cancel"));
-    assert(same_box(plane,(int[]){650,12,210,456}));
+    assert(same_box(plane,(int[]){1040,12,210,456}));
     click(&other);assert(active==&v && opens==1);
     state=DB_AIRPLAY_WAIT;update(&v,1);update(&v,20000001);assert(!shows && !reads && active);
     state=DB_AIRPLAY_VIDEO;update(&v,20100001);update(&v,20300001);
@@ -109,15 +132,15 @@ int main(void) {
     source_width=832;update(&v,20500001);assert(!resizes);
     source_width=176;update(&v,20700001);assert(!resizes); /* One noisy sample */
     source_width=832;update(&v,20900001);update(&v,21100001);
-    assert(resizes==1 && same_box(plane,(int[]){370,62,770,356}));
+    assert(resizes==1 && same_box(plane,(int[]){652,12,988,456}));
     source_width=176;update(&v,21300001);update(&v,21500001);
-    assert(resizes==2 && same_box(plane,(int[]){650,12,210,456}) && opens==1 && !stops);
+    assert(resizes==2 && same_box(plane,(int[]){1040,12,210,456}) && opens==1 && !stops);
     source_width=1920;source_height=1080;update(&v,21700001);update(&v,21900001);
-    assert(resizes==3 && plane[3]==434);
+    assert(resizes==3 && same_box(plane,(int[]){740,12,810,456}));
     layer_available=0;click(&v);assert(resizes==4 && plane[2]==210 && opens==1);
-    click(&v);assert(resizes==5 && plane[2]==770 && !stops);
-    resize_failed=1;click(&v);assert(resizes==5 && plane[2]==770);resize_failed=0;
-    update(&v,22100001);assert(plane[3]==356);
+    click(&v);assert(resizes==5 && plane[2]==988 && !stops);
+    resize_failed=1;click(&v);assert(resizes==5 && plane[2]==988);resize_failed=0;
+    update(&v,22100001);assert(same_box(plane,(int[]){652,12,988,456}));
     layer_available=1;source_width=176;source_height=384;
     update(&v,22300001);update(&v,22500001);assert(plane[2]==210);
     state=DB_AIRPLAY_DISCONNECTED;update(&v,22600001);assert(hides==1 && active);
@@ -135,7 +158,9 @@ int main(void) {
     click(&v);failed=1;stop(&v);assert(restoring && active==&v);failed=0;click(&v);assert(!active);
     click(&v);destroy(&v);assert(!active && stops==opens);
     v.width=250;click(&v);assert(plane[2]==210 && plane[3]==456);destroy(&v);
+    v.width=770;click(&v);assert(plane[2]==210 && plane[3]==456);destroy(&v);
     v.width=510;click(&v);assert(plane[2]==510 && plane[3]==286);destroy(&v);
     assert(!active && stops==opens);
-    puts("AirPlay: centered 3x2, rotated driver metadata, stable auto fit, fallback, phone stop, cleanup and old placements passed");
+    assert(!deactivate() && !registered);
+    puts("AirPlay: centered 4x2, rotated driver metadata, stable auto fit, fallback, phone stop, cleanup and old placements passed");
 }

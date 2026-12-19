@@ -104,6 +104,10 @@ int main(void) {
     show_fail=0;assert(!tile_resize(&tile,&s,&s,wide));
     assert(tile.physical.left==62 && tile.physical.top==370 &&
            tile.physical.width==356 && tile.physical.height==770);
+    const int centered[]={652,12,988,456};
+    assert(!tile_resize(&tile,&s,&s,centered));
+    assert(tile.physical.left==12 && tile.physical.top==652 &&
+           tile.physical.width==456 && tile.physical.height==988);
     off=1;assert(tile_resize(&tile,&s,&s,box)==-1);off=0;
     assert(!tile_resize(&tile,&s,&s,box));
     assert(starts==mirror_requests && restores==stock_requests && held);

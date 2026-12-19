@@ -14,7 +14,7 @@ local microSD build. Installing an upstream update can replace it.
    mirror an upright iPhone, and check that icons are square. Switch fit for
    landscape content. Verify Back restores normal projection.
 3. Enable [AirPlay Tile](../extensions/airplay-tile) alongside Screen Mirroring.
-   Add one 3×2 AirPlay tile in Special → Gauges. Tap Start and mirror Photos.
+   Add one 4×2 AirPlay tile in Special → Gauges. Tap Start and mirror Photos.
    Rotate upright, sideways and upright again. Check that controls disappear
    over video and that Stop Mirroring on the phone brings Start back.
    Check adjacent gauges, page changes, editing and restored projection.
@@ -27,8 +27,9 @@ local microSD build. Installing an upstream update can replace it.
    unlock protected factory controls or enable persistent ADB.
 
 The December DASH opened Extra and Better Display Controls and showed AirPlay
-both fullscreen and in a dashboard tile. Automatic fit and the other extension
-changes still require device checks.
+both fullscreen and in a dashboard tile. Portrait and landscape switched
+automatically in both directions on a 3×2 tile. Check the wider 4×2 placement
+and the other extensions on the device.
 Test new combinations while stationary. If startup fails, power down before
 removing the card. The last session in Dashborne/loader.log identifies the
 failing component. A stock software warning needs a separate comparison with

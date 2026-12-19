@@ -204,31 +204,31 @@ static void test_video(struct layout l) {
             const int portrait[]={r[0]+(r[2]-160)/2,65,160,350};
             assert(w->set_video_rect(w,portrait) && shown(v->video));
             assert(same_rect(absolute(v->video),(struct rect){portrait[0],65,160,350}));
-            if(size==DBW_3X2) {
+            if(size==DBW_4X2) {
                 assert(w->use_video_layout && !w->use_video_layout(w)); /* Playing */
                 assert(w->set_video_rect(w,0) && w->use_video_layout(w));
                 assert(action_color==0x135caf);
-                assert(same_rect(*relative(w->action),(struct rect){205,153,360,152}));
+                assert(same_rect(*relative(w->action),(struct rect){335,153,360,152}));
                 assert(w->get_video_rect(w,r));
                 assert(same_rect(absolute(w->window),(struct rect){r[0],r[1],r[2],r[3]}));
-                assert(r[2]==770 && r[3]==458);
-                const int upright[]={r[0]+280,12,210,456},wide[]={r[0],62,770,356};
-                assert(!w->set_video_rect(w,(int[]){r[0]-1,12,770,456}));
+                assert(r[2]==1030 && r[3]==458);
+                const int upright[]={r[0]+410,12,210,456},wide[]={r[0]+22,12,988,456};
+                assert(!w->set_video_rect(w,(int[]){r[0]-1,12,1030,456}));
                 assert(w->set_video_rect(w,upright) && can_touch);
                 views_tick(610000);
                 assert(!shown(w->value) && !shown(w->title) && !shown(w->status) && !shown(w->action));
                 assert(!views_click(w->action) && views_click(v->video));
                 assert(w->set_video_rect(w,wide) && !shown(w->action));
-                assert(same_rect(absolute(v->video),(struct rect){r[0],62,770,356}));
+                assert(same_rect(absolute(v->video),(struct rect){r[0]+22,12,988,456}));
                 assert(w->set_video_rect(w,0) && !views_click(v->video));
                 assert(shown(w->action) && shown(w->value) && shown(w->status) && views_click(w->action));
                 assert(w->set_video_rect(w,upright));pages[0].rect.y=1;
                 assert(!views_click(v->video) && !shown(v->video));pages[0].rect.y=0;
                 assert(w->set_video_rect(w,upright));
-            } else if(size==DBW_4X2) {
+            } else if(size==DBW_5X2) {
                 assert(!v->video_layout && !can_touch && action_color==2237484);
                 assert(shown(w->action) && !views_click(v->video));
-                assert(same_rect(*relative(w->action),(struct rect){906,12,108,36}));
+                assert(same_rect(*relative(w->action),(struct rect){1166,12,108,36}));
             }
         }
         /* Native view reuse can precede the next tick and destroy callback. */

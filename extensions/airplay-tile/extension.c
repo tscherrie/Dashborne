@@ -26,7 +26,7 @@ static const struct dashborne_airplay *lookup(void) {
         api->tick && api->end && api->resize ? api:0;
 }
 static const char *hint(struct dashborne_widget_view *v) {
-    return v->width<770?"Use 3 x 2 for more room":"Rotate your iPhone to change the view";
+    return v->width<1030?"Use 4 x 2 for more room":"Rotate your iPhone to change the view";
 }
 static void label(struct dashborne_widget_view *v,const char *action,const char *status) {
     widgets->text(v->action,action);widgets->text(v->status,status);
@@ -152,7 +152,7 @@ static void click(struct dashborne_widget_view *v) {
     if(v->struct_size<sizeof(*v) || !v->get_video_rect || !v->set_video_rect)return;
     /* Old saved placements keep their original initial fit and grid cells. */
     playback=(__typeof__(playback)){.fit=v->width==510?FIT_VIDEO:
-        v->width>770?FIT_LANDSCAPE:FIT_PORTRAIT};
+        v->width>1030?FIT_LANDSCAPE:FIT_PORTRAIT};
     if(!bounds(v,playback.fit,playback.box)){label(v,"Start","Show full tile first");return;}
     receiver=lookup();
     if(!receiver){label(v,"Start","Enable Screen Mirroring");return;}
@@ -176,8 +176,8 @@ static int activate(const struct dashborne_host *h) {
     if(!widgets || !widgets->register_widget || !widgets->unregister_widget || !widgets->text)return -1;
     static const struct dashborne_widget tile={
         .abi_version=DASHBORNE_WIDGET_ABI,.struct_size=sizeof(tile),.id="airplay-tile",
-        .title="AirPlay",.description="3 x 2 for portrait and landscape. Stop mirroring on your iPhone.",
-        .sizes=1u<<DBW_3X2,
+        .title="AirPlay",.description="4 x 2 for portrait and landscape. Stop mirroring on your iPhone.",
+        .sizes=1u<<DBW_4X2,
         .tab=DBW_SPECIAL,.category=1,.create=create,.update=update,.click=click,.destroy=destroy,.suspend=stop
     };
     registered=1;
