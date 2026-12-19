@@ -12,6 +12,32 @@ static int state,opens,stops,hides,shows,shift,absent,refuse,failed,resize_faile
 static int layout_ok=1,layer_available=1,source_width=176,source_height=384,reads;
 static int plane[4];
 static char button[80],status[100];
+static const char *pictures[5];
+static unsigned int fills[5],base_color;
+static struct db_media_rect image;
+static void background_mock(void *b,unsigned int pixel){assert(b==button);base_color=pixel;}
+static void fill_mock(void *b,int state,unsigned int pixel){assert(b==button);fills[state]=pixel;}
+static void color_mock(void *b,int state,unsigned int pixel){
+    assert(b==button && state>=0 && state<5 && pixel==0xffffffffu);
+}
+static void picture_mock(void *b,int state,const char *path){assert(b==button);pictures[state]=path;}
+static void icon_mock(void *b,const struct db_media_rect *rect){assert(b==button);image=*rect;}
+static void check_action(struct dashborne_widget_view *v) {
+    /* A host without these optional APIs keeps the solid, opaque button. */
+    assert(!db_media.picture);
+    db_media=(struct db_media_ui){background_mock,fill_mock,color_mock,picture_mock,icon_mock};
+    label(v,"Start",hint(v));
+    assert(!base_color && !image.x && image.y==26 && image.w==360 && image.h==100);
+    for(int i=0;i<5;++i)assert(!fills[i] && !strcmp(pictures[i],
+        i==1 || i==3?DB_MEDIA_GRAPHITE:DB_MEDIA_BLUE));
+    label(v,"Cancel","Waiting for iPhone");
+    assert(!strcmp(pictures[0],DB_MEDIA_GRAPHITE) && !strcmp(pictures[1],DB_MEDIA_BLUE));
+    db_media_button(v,DB_MEDIA_COMPACT);
+    assert(!image.y && image.w==174 && image.h==50);
+    destroy(v);
+    assert(base_color && !image.w && !image.h);
+    for(int i=0;i<5;++i)assert(fills[i] && !*pictures[i]);
+}
 static const void *owner;
 int layer_open(const char *path,int flags,...) {
     assert(!strcmp(path,"/sys/class/disp/disp/attr/sys") && flags==0);
@@ -121,6 +147,8 @@ int main(void) {
         .set_video_rect=place,.use_video_layout=layout,.action=button,.status=status};
     assert(create(&v)==-1);v.struct_size=sizeof(v);layout_ok=0;assert(create(&v)==-1);
     layout_ok=1;assert(!create(&v) && !strcmp(button,"Start"));
+    check_action(&v);
+    assert(!create(&v) && !strcmp(button,"Start"));
     struct dashborne_widget_view other=v;
     absent=1;click(&v);assert(!active);absent=0;
     click(&v);assert(active==&v && opens==1 && !strcmp(button,"Cancel"));

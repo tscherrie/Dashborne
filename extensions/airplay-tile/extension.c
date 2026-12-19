@@ -1,4 +1,5 @@
 #include "dashborne_widget.h"
+#include "dashborne_media_button.h"
 #include "dashborne_airplay.h"
 #include "layer.h"
 static const struct dashborne_host *host;
@@ -29,6 +30,7 @@ static const char *hint(struct dashborne_widget_view *v) {
     return v->width<1030?"Use 4 x 2 for more room":"Rotate your iPhone to change the view";
 }
 static void label(struct dashborne_widget_view *v,const char *action,const char *status) {
+    db_media_button(v,action[0]=='C'?DB_MEDIA_CANCEL:DB_MEDIA_START);
     widgets->text(v->action,action);widgets->text(v->status,status);
 }
 static int create(struct dashborne_widget_view *v) {
@@ -165,6 +167,7 @@ static void click(struct dashborne_widget_view *v) {
 }
 static void destroy(struct dashborne_widget_view *v) {
     stop(v);
+    db_media_button(v,DB_MEDIA_CLEAR);
     /* A view can be recycled. Never keep its controls after destroy.
        The receiver retains its own pending restoration until cleanup. */
     if(v==active){active=0;receiver=0;restoring=0;}
@@ -173,6 +176,7 @@ static int activate(const struct dashborne_host *h) {
     if(!h || h->abi_version!=DASHBORNE_EXTENSION_ABI || h->struct_size<sizeof(*h) ||
        !h->owns_callback || !h->log || host)return -1;
     host=h;widgets=dashborne_widget_api();
+    db_media_bind(h);
     if(!widgets || !widgets->register_widget || !widgets->unregister_widget || !widgets->text)return -1;
     static const struct dashborne_widget tile={
         .abi_version=DASHBORNE_WIDGET_ABI,.struct_size=sizeof(tile),.id="airplay-tile",
