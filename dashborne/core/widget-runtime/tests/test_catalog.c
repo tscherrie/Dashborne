@@ -40,6 +40,16 @@ int main(void) {
     live=1;assert(unregister_widget(&a)==-1 && provider_for(first));assert(register_widget(&a,&other)==-1);live=0;
     assert(!unregister_widget(&a) && !unregister_widget(&b) && !unregister_widget(&car));
     assert(!provider_for(first) && removed==3 && unbinds==1);
+    assert(!register_widget(&a,&w) && !register_widget(&a,&other));
+    assert(register_widget(&a,&w)==-1 && register_widget(&b,&other)==-1);
+    assert(provider_for(first)->host==&a && provider_for(second)->host==&a);
+    assert(!register_widget(&car,&old));
+    assert(!unregister_widget(&a) && !provider_for(first) && !provider_for(second));
+    assert(provider_for(FIRST_SOURCE)->host==&car && unbinds==1);
+    assert(!unregister_widget(&car) && unbinds==2);
+    assert(!register_widget(&a,&other) && !register_widget(&a,&w));
+    assert(provider_for(first)->widget==&w && provider_for(second)->widget==&other);
+    assert(!unregister_widget(&a));
     assert(!register_widget(&b,&other) && provider_for(second)->host==&b);
     assert(!register_widget(&a,&w) && provider_for(first)->host==&a);
     assert(!unregister_widget(&a) && !unregister_widget(&b));

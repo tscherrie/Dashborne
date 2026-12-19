@@ -18,9 +18,11 @@ changes and removes it; the **Tap** button is hidden during editing.
    card. The widget runtime is built into Dashborne.
 
 The public interface is [dashborne_widget.h](../../dashborne/extensions/dashborne_widget.h).
-An extension registers one widget definition. The runtime allocates a persistent
-source ID in `dashborne.conf`, so loading extensions in a different order does not
-change existing placements. Keep your widget ID unchanged across releases.
+An extension can register several widget definitions with unique IDs. Each
+gets a persistent source ID in `dashborne.conf`, so registration order does
+not affect existing placements. Keep each ID unchanged across releases.
+One call to `unregister_widget(host)` releases all definitions for that host.
+Call it on deactivation even if registration failed partway through.
 
 ## Sizes
 

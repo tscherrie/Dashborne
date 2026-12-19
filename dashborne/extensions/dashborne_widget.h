@@ -50,6 +50,8 @@ struct dashborne_widget {
 #define DASHBORNE_WIDGET_V1_SIZE __builtin_offsetof(struct dashborne_widget,preview_images)
 struct dashborne_widgets {
     unsigned int abi_version, struct_size;
+    /* Register once per unique widget ID. Unregister releases all definitions
+       owned by this host, including after a partially failed activation. */
     int (*register_widget)(const struct dashborne_host *, const struct dashborne_widget *);
     int (*unregister_widget)(const struct dashborne_host *);
     void (*text)(void *control, const char *);

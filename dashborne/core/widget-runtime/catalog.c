@@ -43,7 +43,9 @@ static int register_widget(const struct dashborne_host *h,const struct dashborne
        strlen(w->description)>127 || !w->sizes || (w->sizes&~DBW_ALL_SIZES) || w->tab>2 || w->category>=widget_categories((int)w->tab))return -1;
     int slot=-1;
     for(int i=0;i<PROVIDERS;++i) {
-        if(providers[i].host && (providers[i].host==h || !strcmp(providers[i].widget->id,w->id)))return -1;
+        /* Each definition gets its own persistent source. A host may publish
+           several definitions and removes them together on deactivation. */
+        if(providers[i].host && !strcmp(providers[i].widget->id,w->id))return -1;
         if(!providers[i].host && slot<0)slot=i;
     }
     if(slot<0 || runtime_bind())return -1;
